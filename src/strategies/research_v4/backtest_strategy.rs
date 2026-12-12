@@ -36,6 +36,7 @@ use crate::{
     strategies::Strategy,
 
     toolbox::{
+        price_window_ts::PriceWindowTs,
         TradeCooldown,
         TradeDurationWatchdog,
         black_swan_protection::BlackSwanProtection,
@@ -160,7 +161,7 @@ impl ResearchV4BacktestStrategy {
             trade_amount_usd: 200.0,
 
             leverage: None,
-            emergency_exit_percent: Some(5.0),
+            emergency_exit_percent: None,
             min_sl_delay: Some(0),
 
             // ====================================================
@@ -168,9 +169,9 @@ impl ResearchV4BacktestStrategy {
             // ====================================================
 
             enable_trading_eligibility_check: true,
-            min_volume_usd: Some(350_000.0),
+            min_volume_usd: Some(1_000_000.0),
             min_24h_move_pct: None,
-            max_24h_move_pct: Some(15.0),
+            max_24h_move_pct: Some(40.0),
 
             // Disabled initially for baseline testing.
             min_relative_volume: None,
@@ -198,33 +199,33 @@ impl ResearchV4BacktestStrategy {
                     min_range_width_pct: 4.0,
                     max_range_width_pct: 8.0,
 
-                    max_range_boundary_diff_pct: 1.0,
+                    max_range_boundary_diff_pct: 2.0,
 
-                    min_confirmed_reversals: 3,
+                    min_confirmed_reversals: 2,
                     min_reversal_fraction: 0.60,
 
                     // ====================================================
                     // ENTRY CONFIRMATION
                     // ====================================================
 
-                    boundary_proximity_pct: 15.0,
+                    boundary_proximity_pct: 10.0,
                     confirmation_pct: 0.5,
-                    enable_confirmations: true,
+                    enable_confirmations: false,
 
                     // true = candle-close confirmation
                     // false = tick-based confirmation
-                    require_candle_confirmation: true,
+                    require_candle_confirmation: false,
 
-                    boundary_break_buffer_pct: 0.5,
+                    boundary_break_buffer_pct: 1.0,
 
                     // ====================================================
                     // RISK MANAGEMENT
                     // ====================================================
 
                     risk: MeanReversionRiskConfig {
-                        range_profit_target_fraction: 0.70,
-                        stop_loss_boundary_buffer_pct: 0.5,
-                        trade_duration_secs: Some(4800),
+                        range_profit_target_fraction: 0.60,
+                        stop_loss_boundary_buffer_pct: 0.7,
+                        trade_duration_secs: None, // Some(4800),
                     },
                 },
             ],
@@ -237,7 +238,7 @@ impl ResearchV4BacktestStrategy {
                 BreakoutConfig {
                     id: "breakout_4h".to_string(),
 
-                    enabled: true,
+                    enabled: false,
 
                     confirmation_pct: 0.5,
 
@@ -250,7 +251,7 @@ impl ResearchV4BacktestStrategy {
 
                     risk: BreakoutRiskConfig {
                         take_profit_pct: 3.0,
-                        stop_loss_pct: 2.0,
+                        stop_loss_pct: 2.5,
                         trade_duration_secs: Some(4800),
                     },
                 },
@@ -298,6 +299,14 @@ impl ResearchV4BacktestStrategy {
                 true,
                 10.0,
                 300_000,
+            ),
+
+            btc_vacuum_protection_enabled: true,
+            btc_vacuum_active: false, // default setting
+            btc_vacuum_threshold_pct: 0.75,
+            btc_window: PriceWindowTs::new(
+                900, // 15 minutes
+                false,
             ),
 
             // ====================================================
@@ -378,6 +387,22 @@ impl Strategy for ResearchV4BacktestStrategy {
                             trade.size,
                             trade.timestamp_ms,
                         ),
+                    );
+                }
+
+                // ====================================================
+                // BTC VACUUM PROTECTION
+                // ====================================================
+
+                // Update the BTC vacuum state whenever a BTC trade arrives.
+                // Automatically resets to false when the threshold is no
+                // longer reached.
+                if self.btc_vacuum_protection_enabled && ev.symbol == "BTC" {
+
+                    self.btc_vacuum_active = self.btc_vacuum_threshold_reached(
+                        &ev.symbol,
+                        trade.price,
+                        trade.timestamp_ms,
                     );
                 }
 
@@ -866,6 +891,17 @@ impl ResearchV4BacktestStrategy {
                     };
 
                 // ====================================================
+                // BTC VACUUM PROTECTION
+                // ====================================================
+
+                // Block new trades only when BTC vacuum protection
+                // is enabled and a vacuum is currently active.
+
+                let passes_btc_vacuum_protection =
+                    !(self.btc_vacuum_protection_enabled
+                        && self.btc_vacuum_active);
+
+                // ====================================================
                 // FINAL TRADING REQUIREMENTS
                 // ====================================================
 
@@ -875,7 +911,8 @@ impl ResearchV4BacktestStrategy {
                     && has_enough_volume
                     && meets_min_move
                     && within_max_move
-                    && has_enough_relative_volume;
+                    && has_enough_relative_volume
+                    && passes_btc_vacuum_protection;
 
                 // ====================================================
                 // MARKET STATISTICS DEBUG
@@ -2697,12 +2734,15 @@ impl ResearchV4BacktestStrategy {
                 stop_px: None,
                 post_only: false,
 
-                take_profit_percent: Some(take_profit_percent),
-                stop_loss_percent: Some(stop_loss_percent),
+                // take_profit_percent: Some(take_profit_percent),
+                take_profit_percent: Some(3.0),
+                // stop_loss_percent: Some(stop_loss_percent),
+                stop_loss_percent: Some(2.5),
 
                 emergency_stop_percent: self.emergency_exit_percent,
                 stop_loss_delay_secs: self.min_sl_delay,
-                trade_duration_secs: config.risk.trade_duration_secs,
+                // trade_duration_secs: config.risk.trade_duration_secs,
+                trade_duration_secs: None, 
 
                 trailing_stop: None,
                 ts_ms: current_ts,
@@ -3066,5 +3106,96 @@ impl ResearchV4BacktestStrategy {
             &snapshot,
             signal_id,
         )
+    }
+}
+
+
+
+
+impl ResearchV4BacktestStrategy {
+
+    // ====================================================
+    // BTC VACUUM PROTECTION
+    // ====================================================
+
+    fn btc_vacuum_threshold_reached(
+        &mut self,
+        symbol: &str,
+        price: f64,
+        current_ts: i64,
+    ) -> bool {
+
+        const BTC: &str = "BTC";
+
+        // ====================================================
+        // PROTECTION ENABLED
+        // ====================================================
+
+        if !self.btc_vacuum_protection_enabled {
+            return false;
+        }
+
+        // ====================================================
+        // BTC PRICE WINDOW
+        // ====================================================
+
+        if symbol != BTC {
+            return false;
+        }
+
+        let result = self.btc_window
+            .update_price_window_extreme_diffs_ts(
+                BTC,
+                current_ts,
+                price,
+            );
+
+        // ====================================================
+        // CHECK BTC VACUUM THRESHOLD
+        // ====================================================
+
+        let Some((
+            pct_from_min,
+            pct_from_max,
+            elapsed_secs,
+        )) = result
+        else {
+            return false;
+        };
+
+        // Detect both upward and downward BTC movements.
+        let threshold_reached =
+            pct_from_min >= self.btc_vacuum_threshold_pct
+            || pct_from_max >= self.btc_vacuum_threshold_pct;
+
+        // ====================================================
+        // DEBUG
+        // ====================================================
+
+        if self.debug_mode {
+
+            print_log(
+                self.debug_mode,
+                threshold_reached,
+                format_args!(
+                    "[RESEARCH V4 BACKTEST BTC VACUUM][{}] \
+                    price=${:.4} | \
+                    above_min={:.3}% | \
+                    below_max={:.3}% | \
+                    age={}s | \
+                    threshold={:.3}% | \
+                    reached={}",
+                    BTC,
+                    price,
+                    pct_from_min,
+                    pct_from_max,
+                    elapsed_secs,
+                    self.btc_vacuum_threshold_pct,
+                    threshold_reached,
+                ),
+            );
+        }
+
+        threshold_reached
     }
 }

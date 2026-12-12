@@ -184,7 +184,7 @@ impl ResearchV1BacktestStrategy {
             emergency_exit_percent: Some(4.0),
             min_sl_delay: None, // 1800 = 30 min
             trade_duration_secs: Some(4800), // 600 = 10 minutes, 3600 = 1hr, 4800 1hr 20 min
-            min_volume_usd: Some(350_000.0), 
+            min_volume_usd: Some(1_000_000.0), 
             max_24h_move_pct: Some(15.00),
 
             market_regime: MarketRegime::Trending,

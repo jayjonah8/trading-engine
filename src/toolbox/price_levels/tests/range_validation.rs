@@ -46,7 +46,7 @@ use crate::toolbox::price_levels::visualization::generate_price_ranges_chart;
 // TEST CONFIGURATION
 // ====================================================
 
-const TEST_SYMBOL: &str = "BTC";
+const TEST_SYMBOL: &str = "VVV";
 
 const TEST_TIMEFRAME: Timeframe = Timeframe::FIVE_MINUTES;
 

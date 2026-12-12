@@ -19,6 +19,7 @@ use crate::{
     market::candle_history::CandleHistory,
 
     toolbox::{
+        price_window_ts::PriceWindowTs,
         TradeCooldown,
         TradeDurationWatchdog,
         black_swan_protection::BlackSwanProtection,
@@ -266,6 +267,17 @@ pub struct ResearchV4BacktestStrategy {
     pub black_swan_protection: BlackSwanProtection,
     pub trade_cooldown: TradeCooldown,
     pub trade_duration_watchdog: TradeDurationWatchdog,
+
+    // Timestamp-based btc rolling price window.
+    pub btc_window: PriceWindowTs,
+
+    // Blocks trades during a btc vacuum
+    pub btc_vacuum_protection_enabled: bool,
+
+    // Threshold percent that determines a btc vacuum
+    pub btc_vacuum_threshold_pct: f64,
+
+    pub btc_vacuum_active: bool,
 
     // Probability-based trade direction reversal.
     pub weighted_trade_flip: WeightedTradeFlip,

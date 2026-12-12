@@ -131,16 +131,16 @@ async fn main() -> Result<()> {
 
         execution_mode: ExecutionMode::Backtest,
 
-        execution_venue: Venue::Hyperliquid,
+        execution_venue: Venue::Alpaca,
 
         // Live market data is intentionally independent from execution.
-        live_market_data_provider: LiveMarketDataProvider::Hyperliquid,
+        live_market_data_provider: LiveMarketDataProvider::Alpaca,
 
         // Used only when execution_mode = ExecutionMode::Backtest.
-        historical_data_provider: HistoricalDataProvider::Hyperliquid,
+        historical_data_provider: HistoricalDataProvider::Alpaca,
 
-
-        symbols: known_hyperliquid_historical_symbols(),
+        // symbols from the backtest data
+        // symbols: known_hyperliquid_historical_symbols(),
 
         // symbols: vec![
         //     "BTC".to_string(),
@@ -154,11 +154,11 @@ async fn main() -> Result<()> {
         //
         // execution_venue: Venue::Alpaca,
         //
-        // symbols: vec![
-        //     "AAPL".to_string(),
-        //     "MSFT".to_string(),
-        //     "NVDA".to_string(),
-        // ],
+        symbols: vec![
+            "AAPL".to_string(),
+            "MSFT".to_string(),
+            "NVDA".to_string(),
+        ],
 
         // symbols: vec![
         //     "FAKEA".to_string(),
@@ -179,8 +179,8 @@ async fn main() -> Result<()> {
         // backtest_end: "2026-10-02T04:00:00Z".to_string(),
 
         // First two days of October 2026.
-        backtest_start: "2026-10-01T00:00:00Z".to_string(),
-        backtest_end: "2026-10-03T00:00:00Z".to_string(),
+        // backtest_start: "2026-10-01T00:00:00Z".to_string(),
+        // backtest_end: "2026-10-03T00:00:00Z".to_string(),
 
         // Full month of October 2026 (31 days).
         // backtest_start: "2026-10-01T00:00:00Z".to_string(),
@@ -192,8 +192,8 @@ async fn main() -> Result<()> {
         // backtest_end: "2026-10-02T18:00:00Z".to_string(),
 
         // First 8 days of October 2026.
-        // backtest_start: "2026-10-01T00:00:00Z".to_string(),
-        // backtest_end: "2026-10-09T00:00:00Z".to_string(),
+        backtest_start: "2026-10-01T00:00:00Z".to_string(),
+        backtest_end: "2026-10-09T00:00:00Z".to_string(),
 
         // First 10 days of October 2026.
         // backtest_start: "2026-10-01T00:00:00Z".to_string(),
@@ -1229,10 +1229,11 @@ async fn main() -> Result<()> {
     // The same StrategyKind identifies a strategy family while the factory
     // chooses the live or historical implementation.
     let enabled = vec![
-        StrategyKind::ResearchV1,
+        // StrategyKind::ResearchV1,
         // StrategyKind::ResearchV2,
         // StrategyKind:: ResearchV3,
         // StrategyKind::ResearchV4
+        StrategyKind::ResearchV5
         // StrategyKind::Base,
         // StrategyKind::Indicator,
         // StrategyKind::MeanReversion,
