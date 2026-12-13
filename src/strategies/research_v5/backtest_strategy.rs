@@ -42,19 +42,6 @@ use super::backtest_state::ResearchV5BacktestStrategy;
 //
 // ============================================================
 
-/*
-
-Todos:
-
-- The engine need to be able to kill the websocket price feed stream, and restart using a new list of symbols.
-    - All symbols that are in lives trades "must" remain inside the symbols array to continue receiving real time price feed data. 
-
-- Use the yahoo finance top movers to decide what to trade.
-
-- You the S&P to determine how the market it behaving that day (NORMAL, BULLISH, BEARISH)
-
-*/
-
 
 impl ResearchV5BacktestStrategy {
     pub fn new(
