@@ -41,10 +41,6 @@ use super::state::ResearchV5Strategy;
 // ============================================================
 
 
-// ============================================================
-// STRATEGY INITIALIZATION
-// ============================================================
-
 impl ResearchV5Strategy {
     pub fn new(
         tx_engine: UnboundedSender<EngineEvent>,
@@ -66,10 +62,6 @@ impl ResearchV5Strategy {
 }
 
 
-// ============================================================
-// STRATEGY FACTORY
-// ============================================================
-
 pub fn make_research_v5(
     tx_engine: UnboundedSender<EngineEvent>,
     rx_view: watch::Receiver<Arc<EngineView>>,
@@ -82,10 +74,6 @@ pub fn make_research_v5(
     )
 }
 
-
-// ============================================================
-// STRATEGY IMPLEMENTATION
-// ============================================================
 
 #[async_trait::async_trait]
 impl Strategy for ResearchV5Strategy {
@@ -102,10 +90,6 @@ impl Strategy for ResearchV5Strategy {
         }
 
         match ev.event {
-
-            // =================================================
-            // TAPE TRADE
-            // =================================================
 
             AppEvent::TapeTrade(trade) => {
                 if self.debug_mode {
@@ -124,10 +108,6 @@ impl Strategy for ResearchV5Strategy {
                 }
             }
 
-            // =================================================
-            // QUOTE
-            // =================================================
-
             AppEvent::Quote(quote) => {
                 if self.debug_mode {
                     print_log(
@@ -144,19 +124,11 @@ impl Strategy for ResearchV5Strategy {
                 }
             }
 
-            // ============================================================
-            // CLOSED CANDLE
-            // ============================================================
-
             AppEvent::BarClosed(bar) => {
                 let timeframe = bar.timeframe;
 
                 // Store completed candle in historical candle storage.
                 self.candle_history.push(bar);
-
-                // ========================================================
-                // CANDLE DEBUG
-                // ========================================================
 
                 if self.debug_mode {
                     print_log(
