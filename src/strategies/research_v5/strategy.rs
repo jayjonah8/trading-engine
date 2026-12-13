@@ -49,6 +49,7 @@ Todos:
 
 - The engine need to be able to kill the websocket price feed stream, and restart using a new list of symbols.
     - All symbols that are in lives trades "must" remain inside the symbols array to continue receiving real time price feed data. 
+    - Test update on alpaca first, then implement it on Interactive Brokers and Hyperliquid. 
 
 - Use the yahoo finance top movers to decide what to trade.
 - Use AI or yahoo finance to get the news for the stocks that you've decided to trade. This is helpful when deciding to trade. 
