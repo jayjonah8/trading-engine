@@ -5,3 +5,4 @@ mod open_trade;
 mod price_tick;
 mod replace_order;
 mod venue_state;
+mod update_market_data_symbols;

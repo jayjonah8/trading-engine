@@ -11,7 +11,10 @@ use futures_util::{
 
 use serde::Deserialize;
 
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{
+    mpsc::UnboundedSender,
+    watch,
+};
 
 use tokio_tungstenite::tungstenite::Message;
 
@@ -129,7 +132,8 @@ struct AlpacaQuoteMessage {
 pub async fn run_alpaca_feed(
     cfg: Config,
     tx_master: UnboundedSender<AppEventEnvelope>,
-    symbols: Vec<String>,
+    // UPDATED: Receive runtime symbol updates from the engine.
+    mut rx_market_data_symbols: watch::Receiver<Vec<String>>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     // ============================================================
@@ -146,10 +150,11 @@ pub async fn run_alpaca_feed(
     let real_stream_url = env::var("ALPACA_REAL_STREAM_URL")?;
     let fake_stream_url = env::var("ALPACA_FAKE_STREAM_URL")?;
 
-    let (alpaca_stream, symbols) = if fake_mode {
+    // UPDATED: Initialize a mutable last-valid symbol list.
+    let (alpaca_stream, mut symbols) = if fake_mode {
         (fake_stream_url, vec!["FAKEPACA".to_string()])
     } else {
-        (real_stream_url, symbols)
+        (real_stream_url, rx_market_data_symbols.borrow_and_update().clone())
     };
 
     if symbols.is_empty() {
@@ -191,12 +196,29 @@ pub async fn run_alpaca_feed(
     let mut backoff_secs = INITIAL_BACKOFF_SECS;
     let mut has_connected_once = false;
 
+    // NEW: Disable runtime symbol updates in fake mode.
+    let mut symbol_updates_enabled = !fake_mode;
+
+    // NEW: Distinguish planned reconnects from connection failures.
+    let mut reconnecting_for_symbol_update = false;
+
 
     // ============================================================
     // WEBSOCKET SUPERVISOR
     // ============================================================
 
     loop {
+        // NEW: Read the latest valid symbol universe before every attempt.
+        // Retain the last valid list if an empty update was published.
+        if !fake_mode {
+            let updated_symbols =
+                rx_market_data_symbols.borrow_and_update().clone();
+
+            if !updated_symbols.is_empty() {
+                symbols = updated_symbols;
+            }
+        }
+
         println!(
             "[ALPACA MARKET] connecting | symbols={:?}",
             symbols
@@ -219,6 +241,9 @@ pub async fn run_alpaca_feed(
                 Ok(ws_stream) => ws_stream,
 
                 Err(error) => {
+                    // NEW: A failed planned reconnect is now a real failure.
+                    reconnecting_for_symbol_update = false;
+
                     eprintln!(
                         "[ALPACA MARKET] connection startup failed | error={} | retry={}s",
                         error,
@@ -269,7 +294,15 @@ pub async fn run_alpaca_feed(
             symbols
         );
 
-        if has_connected_once {
+        // UPDATED: Do not send recovery alerts for successful planned updates.
+        if reconnecting_for_symbol_update {
+            println!(
+                "[ALPACA MARKET] symbol subscriptions updated | symbols={:?}",
+                symbols,
+            );
+
+            reconnecting_for_symbol_update = false;
+        } else if has_connected_once {
             println!(
                 "[ALPACA MARKET] reconnected | symbols={:?}",
                 symbols
@@ -304,7 +337,66 @@ pub async fn run_alpaca_feed(
         // RECEIVE LIVE MARKET DATA
         // ========================================================
 
-        while let Some(message) = read.next().await {
+        // UPDATED: Wait for either a WebSocket frame or a symbol update.
+        let mut reconnect_requested = false;
+
+        loop {
+            let message = tokio::select! {
+                // NEW: React to symbol updates even when the feed is idle.
+                result = rx_market_data_symbols.changed(),
+                    if symbol_updates_enabled =>
+                {
+                    match result {
+                        Ok(()) => {
+                            let updated_symbols =
+                                rx_market_data_symbols.borrow_and_update().clone();
+
+                            if updated_symbols.is_empty() {
+                                eprintln!(
+                                    "[ALPACA MARKET] ignoring empty symbol update"
+                                );
+                                continue;
+                            }
+
+                            // Compare membership, not ordering or duplicates.
+                            if updated_symbols.iter().all(|s| symbols.contains(s))
+                                && symbols.iter().all(|s| updated_symbols.contains(s))
+                            {
+                                continue;
+                            }
+
+                            println!(
+                                "[ALPACA MARKET] symbol update requested | previous={:?} | updated={:?}",
+                                symbols,
+                                updated_symbols,
+                            );
+
+                            // Retain the accepted list even if a later update is empty.
+                            symbols = updated_symbols;
+                            reconnect_requested = true;
+                            break;
+                        }
+
+                        Err(_) => {
+                            // NEW: Avoid repeatedly polling a closed watch channel.
+                            symbol_updates_enabled = false;
+                            println!(
+                                "[ALPACA MARKET] symbol update channel closed"
+                            );
+                            continue;
+                        }
+                    }
+                }
+
+                // Existing WebSocket receive path.
+                message = read.next() => {
+                    match message {
+                        Some(message) => message,
+                        None => break,
+                    }
+                }
+            };
+
             match message {
 
                 // ====================================================
@@ -611,8 +703,38 @@ pub async fn run_alpaca_feed(
 
 
         // ============================================================
+        // NEW: INTENTIONAL SYMBOL UPDATE RECONNECTION
+        // ============================================================
+
+        if reconnect_requested {
+            println!(
+                "[ALPACA MARKET] reconnecting with updated symbols"
+            );
+
+            // Best-effort close frame; release the connection before retrying.
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                write.send(Message::Close(None)),
+            )
+            .await;
+
+            drop(write);
+            drop(read);
+
+            reconnecting_for_symbol_update = true;
+            backoff_secs = INITIAL_BACKOFF_SECS;
+
+            // Skip unexpected-disconnection alerts and backoff.
+            continue;
+        }
+
+        // ============================================================
         // CONNECTION LOST
         // ============================================================
+
+        // NEW: Release the failed socket before the existing retry delay.
+        drop(write);
+        drop(read);
 
         eprintln!(
             "[ALPACA MARKET] disconnected | reconnecting in {}s",

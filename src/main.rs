@@ -406,7 +406,7 @@ async fn main() -> Result<()> {
     //     );
     // }
 
-
+    
     // ============================================================
     // ENGINE EVENT CHANNEL
     // ============================================================
@@ -445,6 +445,23 @@ async fn main() -> Result<()> {
         mut rx_exec_evt,
     ) =
         mpsc::unbounded_channel::<ExecEvent>();
+
+
+    // ============================================================
+    // MARKET DATA SYMBOLS CHANNEL
+    // ============================================================
+
+    // Initialize the dynamic market-data symbol universe
+    // using the configured startup symbols.
+    //
+    // The Engine owns the sender and publishes symbol updates.
+    // The market-data supervisor owns the receiver and applies
+    // subscription changes.
+
+    let (tx_market_data_symbols, rx_market_data_symbols) =
+        watch::channel::<Vec<String>>(
+            cfg.symbols.clone(),
+        );
 
 
     // ============================================================
@@ -659,6 +676,7 @@ async fn main() -> Result<()> {
         tx_view.clone(),
         tx_engine.clone(),
         tx_exec.clone(),
+        tx_market_data_symbols,
     );
 
     let debug_mode = engine.debug_mode;
@@ -1603,7 +1621,7 @@ async fn main() -> Result<()> {
                 data::live::alpaca::market_data::run_alpaca_feed(
                     market_data_cfg,
                     tx_master,
-                    market_data_symbols,
+                    rx_market_data_symbols,
                 )
                 .await
                 .map_err(|error| anyhow::anyhow!(error.to_string()))?;

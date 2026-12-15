@@ -198,6 +198,15 @@ async fn test_open_trade_routes_to_hyperliquid_adapter() {
             )
         );
 
+    // ============================================================
+    // MARKET DATA SYMBOLS
+    // ============================================================
+
+    let (tx_market_data_symbols, _rx_market_data_symbols) =
+        watch::channel::<Vec<String>>(
+            cfg.symbols.clone(),
+        );
+
 
     // ============================================================
     // ENGINE
@@ -222,6 +231,7 @@ async fn test_open_trade_routes_to_hyperliquid_adapter() {
             tx_view,
             tx_engine,
             tx_exec,
+            tx_market_data_symbols,
         );
 
 

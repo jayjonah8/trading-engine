@@ -113,6 +113,24 @@ pub enum EngineEvent {
     /// time; during backtesting this is historical replay time.
     PriceTick { symbol: String, px: f64, ts_ms: i64 },
 
+    /// Requests an update to the live market-data symbol universe.
+    ///
+    /// Strategies can request new market-data subscriptions without
+    /// directly interacting with the underlying market-data provider.
+    ///
+    /// The Engine determines which symbols can be added or removed
+    /// while preserving symbols required by active trades and orders.
+    ///
+    /// The market-data supervisor is responsible for applying the
+    /// updated subscriptions.
+    ///
+    /// `ts_ms` represents the canonical event time.
+    UpdateMarketDataSymbols {
+        strategy_id: String,
+        symbols: Vec<String>,
+        ts_ms: i64,
+    },
+
     /// Backtest synchronization barrier.
     ///
     /// Confirms that all EngineEvents queued before this event
@@ -155,6 +173,16 @@ pub struct Engine {
     /// Most recent known price by symbol.
     pub last_px: HashMap<String, LastPrice>,
 
+    /// Current runtime market-data symbol universe.
+    ///
+    /// Initialized from cfg.symbols at startup but can be
+    /// updated dynamically by strategy requests.
+    pub market_data_symbols: Vec<String>,
+
+    /// Publishes updated market-data symbol subscriptions
+    /// to the live market-data supervisor.
+    pub tx_market_data_symbols: watch::Sender<Vec<String>>,
+
     /// Published read-only strategy view.
     pub tx_view: watch::Sender<Arc<EngineView>>,
 
@@ -194,6 +222,7 @@ impl Engine {
         tx_view: watch::Sender<Arc<EngineView>>,
         tx_engine: UnboundedSender<EngineEvent>,
         tx_exec: UnboundedSender<ExecCommand>,
+        tx_market_data_symbols: watch::Sender<Vec<String>>,
     ) -> Self {
 
         verify_engine_config(&cfg);
@@ -201,6 +230,7 @@ impl Engine {
 
         let execution_mode = cfg.execution_mode;
 
+        let market_data_symbols = cfg.symbols.clone();
 
         // ============================================================
         // RISK LIMITS
@@ -242,6 +272,8 @@ impl Engine {
             state: EngineState::new(risk_limits),
             venue_state: VenueState::new(),
             last_px: HashMap::new(),
+            market_data_symbols,
+            tx_market_data_symbols,
             tx_view,
             tx_engine,
             tx_exec,
@@ -307,6 +339,18 @@ impl Engine {
 
             EngineEvent::PriceTick { symbol, px, ts_ms } => {
                 self.handle_price_tick(symbol, px, ts_ms);
+            }
+
+            EngineEvent::UpdateMarketDataSymbols {
+                strategy_id,
+                symbols,
+                ts_ms,
+            } => {
+                self.handle_update_market_data_symbols(
+                    strategy_id,
+                    symbols,
+                    ts_ms,
+                );
             }
 
             EngineEvent::BacktestBarrier { done } => {
