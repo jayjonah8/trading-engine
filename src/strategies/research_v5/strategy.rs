@@ -1,6 +1,12 @@
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{
+        Duration,
+        Instant,
+    },
+};
 
 use tokio::sync::{
     mpsc::UnboundedSender,
@@ -47,13 +53,6 @@ use super::state::ResearchV5Strategy;
 
 Todos:
 
-- Test the new update ws symbols during runtime for alpaca to see if it reconnects with the price data for the newly subscribed symbols.
-   - Add the logic to hyperliquid 
-
-- The engine need to be able to kill the websocket price feed stream, and restart using a new list of symbols.
-    - All symbols that are in lives trades "must" remain inside the symbols array to continue receiving real time price feed data. 
-    - Test update on alpaca first, then implement it on Interactive Brokers and Hyperliquid. 
-
 - Use the yahoo finance top movers to decide what to trade.
 - Use AI or yahoo finance to get the news for the stocks that you've decided to trade. This is helpful when deciding to trade. 
 
@@ -88,9 +87,6 @@ impl ResearchV5Strategy {
             candle_history: CandleHistory::new(
                 candle_config.history_retention,
             ),
-
-            // Temporary symbol update test.
-            symbol_update_test_sent: false,
         }
     }
 }
@@ -127,56 +123,33 @@ impl Strategy for ResearchV5Strategy {
 
             AppEvent::TapeTrade(trade) => {
 
-                // ====================================================
-                // TEMPORARY TEST: DYNAMIC MARKET DATA SYMBOL UPDATE
-                // ====================================================
+                // match self.tx_engine.send(
+                //     EngineEvent::UpdateMarketDataSymbols {
+                //         strategy_id: self.name().to_string(),
+                //         symbols: updated_symbols,
+                //         ts_ms: trade.timestamp_ms,
+                //     }
+                // ) {
+                //     Ok(()) => {
+                //         self.symbol_update_test_sent = true;
 
-                if !self.symbol_update_test_sent {
+                //         println!(
+                //             "[RESEARCH V5 TEST] symbol update request sent"
+                //         );
+                //     }
 
-                    let updated_symbols = vec![
-                        "TSLA".to_string(),
-                        "COIN".to_string(),
-                        "PLTR".to_string(),
-                    ];
-
-                    println!(
-                        "[RESEARCH V5 TEST] requesting symbol update | symbols={:?}",
-                        updated_symbols,
-                    );
-
-                    match self.tx_engine.send(
-                        EngineEvent::UpdateMarketDataSymbols {
-                            strategy_id: self.name().to_string(),
-                            symbols: updated_symbols,
-                            ts_ms: trade.timestamp_ms,
-                        }
-                    ) {
-                        Ok(()) => {
-                            self.symbol_update_test_sent = true;
-
-                            println!(
-                                "[RESEARCH V5 TEST] symbol update request sent"
-                            );
-                        }
-
-                        Err(error) => {
-                            eprintln!(
-                                "[RESEARCH V5 TEST] symbol update request failed | error={}",
-                                error,
-                            );
-                        }
-                    }
-                }
-
-
-                // ====================================================
-                // EXISTING TRADE DEBUG LOG
-                // ====================================================
-
+                //     Err(error) => {
+                //         eprintln!(
+                //             "[RESEARCH V5 TEST] symbol update request failed | error={}",
+                //             error,
+                //         );
+                //     }
+                // }
+                
                 if self.debug_mode {
                     print_log(
                         self.debug_mode,
-                        false,
+                        true,
                         format_args!(
                             "[RESEARCH V5 TRADE][{}] \
                             price=${:.4} | size={} | timestamp_ms={}",

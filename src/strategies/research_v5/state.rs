@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use tokio::sync::{
     mpsc::UnboundedSender,
@@ -25,6 +26,4 @@ pub struct ResearchV5Strategy {
 
     // Market data history.
     pub candle_history: CandleHistory,
-
-    pub symbol_update_test_sent: bool,
 }

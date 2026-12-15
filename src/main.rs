@@ -129,7 +129,7 @@ async fn main() -> Result<()> {
         // EXECUTION / MARKET DATA
         // ============================================================
 
-        execution_mode: ExecutionMode::Backtest,
+        execution_mode: ExecutionMode::Simulation,
 
         execution_venue: Venue::Alpaca,
 
