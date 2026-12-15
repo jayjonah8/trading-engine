@@ -25,4 +25,6 @@ pub struct ResearchV5Strategy {
 
     // Market data history.
     pub candle_history: CandleHistory,
+
+    pub symbol_update_test_sent: bool,
 }
