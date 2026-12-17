@@ -320,33 +320,20 @@ impl Strategy for ResearchV5Strategy {
 
 
         // ========================================================
-        // OBSERVE SUBSCRIBED MARKET DATA
+        // PROCESS MARKET DATA
         // ========================================================
         //
-        // Track requested symbols that are actively delivering
-        // market-data events to the strategy.
+        // RESPONSIBILITIES:
+        //
+        // - Observe active market-data subscriptions.
+        // - Process incoming tape trades.
+        // - Process incoming quotes.
+        // - Store completed candles.
         //
         // Only tape trades and quotes are used to observe
         // subscriptions. Completed candles alone do not
         // indicate an active live market-data subscription.
         //
-        // ========================================================
-
-        match &ev.event {
-
-            AppEvent::TapeTrade(_) | AppEvent::Quote(_) => {
-
-                self.observe_subscribed_symbol(
-                    &ev.symbol,
-                );
-            }
-
-            AppEvent::BarClosed(_) => {}
-        }
-
-
-        // ========================================================
-        // PROCESS MARKET DATA
         // ========================================================
 
         match ev.event {
@@ -356,6 +343,11 @@ impl Strategy for ResearchV5Strategy {
             // =================================================
 
             AppEvent::TapeTrade(trade) => {
+
+                // Observe active market-data subscription.
+                self.observe_subscribed_symbol(
+                    &ev.symbol,
+                );
 
                 if self.debug_mode {
                     print_log(
@@ -381,6 +373,11 @@ impl Strategy for ResearchV5Strategy {
             // =================================================
 
             AppEvent::Quote(quote) => {
+
+                // Observe active market-data subscription.
+                self.observe_subscribed_symbol(
+                    &ev.symbol,
+                );
 
                 if self.debug_mode {
                     print_log(

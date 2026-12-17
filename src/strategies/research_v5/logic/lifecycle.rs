@@ -50,6 +50,31 @@ impl ResearchV5Strategy {
     ) {
 
         // ====================================================
+        // RECOVER UNFINISHED SESSION CLOSURE
+        // ====================================================
+        //
+        // Continue processing an existing closure before
+        // evaluating a new trading session.
+        //
+        // This prevents unfinished trades from being ignored
+        // when the next trading day begins.
+        //
+        // ====================================================
+
+        if self.session_phase
+            == ResearchV5SessionPhase::ClosingTrades
+        {
+
+            if self.process_strategy_closure(now) {
+
+                self.complete_daily_session(now);
+            }
+
+            return;
+        }
+
+
+        // ====================================================
         // GET SESSION SCHEDULE
         // ====================================================
 
@@ -58,6 +83,46 @@ impl ResearchV5Strategy {
         else {
             return;
         };
+
+
+        // ====================================================
+        // RECOVER PREVIOUS INCOMPLETE SESSION
+        // ====================================================
+        //
+        // The previous session may not have reached its
+        // scheduled closure phase due to a data interruption.
+        //
+        // Complete that session before starting another.
+        //
+        // ====================================================
+
+        if self.is_new_session(&schedule)
+
+            && self.current_session_start.is_some()
+
+            && self.session_phase
+                != ResearchV5SessionPhase::Completed
+        {
+
+            self.session_phase =
+                ResearchV5SessionPhase::ClosingTrades;
+
+            print_log(
+                self.debug_mode,
+                true,
+                format_args!(
+                    "[RESEARCH V5 SESSION] \
+                     Recovering unfinished previous session"
+                ),
+            );
+
+            if self.process_strategy_closure(now) {
+
+                self.complete_daily_session(now);
+            }
+
+            return;
+        }
 
 
         // ====================================================
@@ -72,19 +137,18 @@ impl ResearchV5Strategy {
                 return;
             }
 
-            // Never reset while Research V5 still has
-            // active trades or unresolved entry requests.
-            let active_trades = {
-                let view = self.rx_view.borrow();
+            // ================================================
+            // VERIFY PREVIOUS STRATEGY CLOSURE
+            // ================================================
+            //
+            // Never initialize a new session while Research V5
+            // still has active trades, active orders, or
+            // unresolved entry requests.
+            //
+            // ================================================
 
-                view.trades.count_active_for_strategy(
-                    self.name(),
-                )
-            };
+            if !self.get_strategy_closure_status().is_complete() {
 
-            if active_trades > 0
-                || !self.pending_entry_symbols.is_empty()
-            {
                 return;
             }
 
@@ -935,30 +999,68 @@ impl ResearchV5Strategy {
                 // ============================================
                 // TRADE ENTRY EXECUTION
                 // ============================================
+                //
+                // Submit sized trade candidates through
+                // the existing engine infrastructure.
+                //
+                // Strategy-specific limits and position
+                // sizes are revalidated before submission.
+                //
+                // The engine handles venue normalization,
+                // global risk validation, and execution.
+                //
+                // ============================================
 
-                // TODO:
-                // Verify strategy-specific trade limits.
-                // Prevent duplicate trade entries.
-                // Submit qualifying trade entry requests
-                // through the existing engine.
+                let submitted_entries =
+                    self.submit_trade_entries(
+                        &sized_candidates,
+                        &allocated_candidates.allocation,
+                        now,
+                    );
+
+
+                // ============================================
+                // LOG ENTRY SUBMISSION RESULTS
+                // ============================================
+
+                print_log(
+                    self.debug_mode,
+                    true,
+                    format_args!(
+                        "[RESEARCH V5 SESSION] \
+                         Entry evaluation completed | \
+                         queued_entries={}/{}",
+                        submitted_entries,
+                        sized_candidates.len(),
+                    ),
+                );
 
 
                 // ============================================
                 // ADVANCE TO TRADE MANAGEMENT
                 // ============================================
                 //
-                // Temporary testing transition.
+                // Entry requests have been submitted.
                 //
-                // Prevent repeated entry evaluation on
-                // every incoming market-data event.
+                // Do not repeat the daily entry evaluation
+                // on subsequent market-data events.
                 //
-                // This transition will be replaced once
-                // actual entry execution is implemented.
+                // The engine manages execution, emergency
+                // stops, and maximum trade duration.
                 //
                 // ============================================
 
                 self.session_phase =
                     ResearchV5SessionPhase::ManagingTrades;
+
+                print_log(
+                    self.debug_mode,
+                    true,
+                    format_args!(
+                        "[RESEARCH V5 SESSION] \
+                         Managing trades"
+                    ),
+                );
 
 
             }
@@ -970,16 +1072,39 @@ impl ResearchV5Strategy {
 
             ResearchV5SessionPhase::ManagingTrades => {
 
-                // The engine manages active positions,
-                // emergency stops, and trade duration.
+                // ============================================
+                // RECONCILE PENDING ENTRY REQUESTS
+                // ============================================
+                //
+                // Observe the engine's authoritative trade
+                // state and remove resolved local pending
+                // entry markers.
+                //
+                // ============================================
+
+                self.reconcile_pending_entries();
+
+
+                // ============================================
+                // ENGINE-MANAGED TRADE PROTECTION
+                // ============================================
+                //
+                // The engine manages:
+                //
+                // - Entry execution.
+                // - Partial and complete fills.
+                // - Active positions.
+                // - Emergency stop losses.
+                // - Maximum trade duration.
                 //
                 // Market-data subscriptions remain active
                 // throughout the trade management phase.
                 //
                 // The centralized session closure check
                 // transitions this phase to ClosingTrades.
+                //
+                // ============================================
             }
-
 
             // ================================================
             // CLOSING TRADES
@@ -987,33 +1112,56 @@ impl ResearchV5Strategy {
 
             ResearchV5SessionPhase::ClosingTrades => {
 
-                // TODO:
-                // Cancel unresolved Research V5 entry orders.
-                // Close only Research V5 trades.
-                // Verify all trades and orders are resolved.
+                // ============================================
+                // PROCESS STRATEGY-SPECIFIC TRADE CLOSURE
+                // ============================================
                 //
-                // Keep market-data subscriptions active
-                // until all trades and orders are resolved.
+                // Close only Research V5 trades using the
+                // existing engine infrastructure.
                 //
-                // After confirmed closure:
+                // Wait until all strategy trades, orders,
+                // and pending entries have been resolved.
                 //
-                // - Subscribe only to SPY.
-                // - Clear daily strategy runtime state.
-                // - Transition to Completed.
+                // ============================================
+
+                if !self.process_strategy_closure(now) {
+
+                    return;
+                }
+
+
+                // ============================================
+                // COMPLETE DAILY TRADING SESSION
+                // ============================================
+                //
+                // Restore SPY-only subscriptions.
+                // Reset daily runtime state.
+                // Transition to Completed.
+                //
+                // ============================================
+
+                self.complete_daily_session(now);
             }
 
 
             // ================================================
-            // COMPLETED
+            // SESSION COMPLETED
             // ================================================
 
             ResearchV5SessionPhase::Completed => {
 
-                // Wait for the next trading session.
+                // ============================================
+                // WAIT FOR NEXT TRADING SESSION
+                // ============================================
                 //
-                // SPY remains subscribed so incoming
-                // market-data events can initialize
-                // the next trading session.
+                // Daily runtime state has been reset.
+                //
+                // SPY market-data subscription remains active.
+                //
+                // The next trading session will be detected
+                // by the session initialization logic above.
+                //
+                // ============================================
             }
         }
     }

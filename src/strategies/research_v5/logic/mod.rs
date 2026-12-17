@@ -10,5 +10,6 @@ pub mod allocation;
 pub mod tradability;
 pub mod trade_limits;
 pub mod position_sizing;
-// pub mod entries;
-// pub mod exits;
+pub mod entries;
+pub mod exits;
+pub mod reset;
