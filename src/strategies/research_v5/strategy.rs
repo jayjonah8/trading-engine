@@ -104,7 +104,7 @@ impl ResearchV5Strategy {
             // =================================================
 
             // Independent of the engine's global trade limits.
-            max_trades: 5,
+            max_trades: 10,
 
             // Maximum USD notional per trade.
             trade_amount_usd: 500.0,
@@ -461,6 +461,7 @@ impl Strategy for ResearchV5Strategy {
         }
     }
 }
+
 
 // ============================================================
 // STRATEGY DESCRIPTION

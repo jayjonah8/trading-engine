@@ -32,6 +32,8 @@ use super::super::state::{
 // - Manage candle collection and entry scheduling.
 // - Verify individual asset candle readiness.
 // - Coordinate market sentiment and trend evaluation.
+// - Verify asset tradability and shortability.
+// - Coordinate directional trade allocation.
 // - Initiate strategy-specific trade closure.
 // - Coordinate daily session cleanup.
 //
@@ -544,38 +546,390 @@ impl ResearchV5Strategy {
                 // ============================================
                 // TREND CONFIRMATION
                 // ============================================
+                //
+                // Confirm overall and recent intraday trends.
+                //
+                // Assets may qualify for continuation or
+                // reversal trades regardless of their original
+                // scanner direction.
+                //
+                // ============================================
 
-                // TODO:
-                // Evaluate current-session trend direction.
-                // Confirm recent candle trend direction.
-                // Identify continuation or reversal setups.
+                let confirmed_assets =
+                    self.get_confirmed_trend_assets(
+                        &ready_assets,
+                        now,
+                    );
 
 
                 // ============================================
-                // DIRECTIONAL TRADE ALLOCATION
+                // LOG TREND CONFIRMATION RESULTS
                 // ============================================
 
-                // TODO:
-                // Determine available long and short slots
-                // using the current market sentiment.
+                print_log(
+                    self.debug_mode,
+                    true,
+                    format_args!(
+                        "[RESEARCH V5 TREND] \
+                        Confirmed assets={}/{}",
+                        confirmed_assets.len(),
+                        ready_assets.len(),
+                    ),
+                );
+
+
+                // ============================================
+                // CHECK CONFIRMED ASSETS
+                // ============================================
+
+                if confirmed_assets.is_empty() {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 SESSION] \
+                            No confirmed trend opportunities"
+                        ),
+                    );
+
+                    // Temporary testing transition.
+                    // Final entry-window behavior will be
+                    // implemented during entry execution.
+
+                    self.session_phase =
+                        ResearchV5SessionPhase::ManagingTrades;
+
+                    return;
+                }
+
+
+                // ============================================
+                // LOG CONFIRMED TRADE CANDIDATES
+                // ============================================
+
+                for candidate in &confirmed_assets {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 CANDIDATE][{}] \
+                            daily_change={:+.2}% | \
+                            direction={:?} | \
+                            setup={:?} | \
+                            overall_move={:+.3}% | \
+                            recent_move={:+.3}%",
+                            candidate.asset.symbol,
+                            candidate.asset.daily_change_percent,
+                            candidate.direction,
+                            candidate.setup,
+                            candidate.overall_trend.net_move_percent,
+                            candidate.recent_trend.net_move_percent,
+                        ),
+                    );
+                }
 
 
                 // ============================================
                 // ASSET TRADABILITY
                 // ============================================
+                //
+                // Validate confirmed trend candidates before
+                // assigning directional trade slots.
+                //
+                // This prevents unavailable assets from
+                // consuming otherwise usable trade slots.
+                //
+                // Long candidates must be active and tradable.
+                //
+                // Short candidates must also be marginable,
+                // shortable, and easy to borrow.
+                //
+                // ============================================
 
-                // TODO:
-                // Verify asset tradability.
-                // Verify shortability for short candidates.
+                let tradable_assets =
+                    self.get_tradable_assets(
+                        &confirmed_assets,
+                    ).await;
+
+
+                // ============================================
+                // CHECK TRADABLE ASSETS
+                // ============================================
+
+                if tradable_assets.is_empty() {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 SESSION] \
+                             No tradable asset candidates"
+                        ),
+                    );
+
+                    // Temporary testing transition.
+                    // Final behavior will be implemented
+                    // during trade entry execution.
+
+                    self.session_phase =
+                        ResearchV5SessionPhase::ManagingTrades;
+
+                    return;
+                }
+
+
+                // ============================================
+                // PREPARE TRADABLE TREND CANDIDATES
+                // ============================================
+                //
+                // Extract the confirmed trend analysis from
+                // each validated Alpaca asset.
+                //
+                // Original scanner ranking is preserved.
+                //
+                // ============================================
+
+                let tradable_trend_assets: Vec<_> =
+                    tradable_assets
+                        .iter()
+                        .map(|asset| {
+
+                            asset.candidate.clone()
+                        })
+                        .collect();
+
+
+                // ============================================
+                // DIRECTIONAL TRADE ALLOCATION
+                // ============================================
+                //
+                // Select validated trade candidates according
+                // to market sentiment, available trade slots,
+                // and original scanner ranking.
+                //
+                // Only assets that passed Alpaca tradability
+                // validation are eligible for allocation.
+                //
+                // ============================================
+
+                let Some(allocated_candidates) =
+                    self.allocate_trade_candidates(
+                        &tradable_trend_assets,
+                    )
+                else {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 SESSION] \
+                             Invalid directional allocation"
+                        ),
+                    );
+
+                    self.session_phase =
+                        ResearchV5SessionPhase::ClosingTrades;
+
+                    return;
+                };
+
+
+                // ============================================
+                // CHECK ALLOCATED CANDIDATES
+                // ============================================
+
+                if allocated_candidates.selected_assets.is_empty() {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 SESSION] \
+                             No allocated trade candidates"
+                        ),
+                    );
+
+                    // Temporary testing transition.
+                    // Final behavior will be implemented
+                    // during trade entry execution.
+
+                    self.session_phase =
+                        ResearchV5SessionPhase::ManagingTrades;
+
+                    return;
+                }
+
+
+                // ============================================
+                // LOG ALLOCATED TRADE CANDIDATES
+                // ============================================
+
+                for candidate in &allocated_candidates.selected_assets {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 ALLOCATED][{}] \
+                             direction={:?} | \
+                             setup={:?} | \
+                             daily_change={:+.2}%",
+                            candidate.asset.symbol,
+                            candidate.direction,
+                            candidate.setup,
+                            candidate.asset.daily_change_percent,
+                        ),
+                    );
+                }
+
+                // ============================================
+                // STRATEGY-SPECIFIC TRADE LIMITS
+                // ============================================
+                //
+                // Verify available strategy trade capacity
+                // before proceeding to position sizing.
+                //
+                // Accounts for active trades, pending entry
+                // requests, previous session entries, and
+                // directional allocation limits.
+                //
+                // ============================================
+
+                let eligible_candidates =
+                    self.filter_trade_candidates_by_capacity(
+                        &allocated_candidates.selected_assets,
+                        &allocated_candidates.allocation,
+                    );
+
+
+                // ============================================
+                // CHECK ELIGIBLE TRADE CANDIDATES
+                // ============================================
+
+                if eligible_candidates.is_empty() {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 SESSION] \
+                             No eligible trade candidates"
+                        ),
+                    );
+
+                    // Temporary testing transition.
+                    // Final behavior will be implemented
+                    // during trade entry execution.
+
+                    self.session_phase =
+                        ResearchV5SessionPhase::ManagingTrades;
+
+                    return;
+                }
+
+
+                // ============================================
+                // LOG ELIGIBLE TRADE CANDIDATES
+                // ============================================
+
+                for candidate in &eligible_candidates {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 ELIGIBLE][{}] \
+                             direction={:?} | \
+                             setup={:?} | \
+                             daily_change={:+.2}%",
+                            candidate.asset.symbol,
+                            candidate.direction,
+                            candidate.setup,
+                            candidate.asset.daily_change_percent,
+                        ),
+                    );
+                }
 
 
                 // ============================================
                 // POSITION SIZING
                 // ============================================
+                //
+                // Calculate whole-share quantities for
+                // eligible trade candidates using the
+                // configured USD trade amount.
+                //
+                // Candidates that cannot be sized within
+                // the allocated capital are rejected.
+                //
+                // ============================================
 
-                // TODO:
-                // Calculate whole-share quantities using
-                // the configured USD trade amount.
+                let sized_candidates =
+                    self.size_trade_candidates(
+                        &eligible_candidates,
+                        now,
+                    );
+
+
+                // ============================================
+                // CHECK SIZED TRADE CANDIDATES
+                // ============================================
+
+                if sized_candidates.is_empty() {
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 SESSION] \
+                             No valid sized trade candidates"
+                        ),
+                    );
+
+                    // Temporary testing transition.
+                    // Final behavior will be implemented
+                    // during trade entry execution.
+
+                    self.session_phase =
+                        ResearchV5SessionPhase::ManagingTrades;
+
+                    return;
+                }
+
+
+                // ============================================
+                // LOG SIZED TRADE CANDIDATES
+                // ============================================
+
+                for sized_candidate in &sized_candidates {
+
+                    let candidate =
+                        &sized_candidate.candidate;
+
+                    let size =
+                        &sized_candidate.position_size;
+
+                    print_log(
+                        self.debug_mode,
+                        true,
+                        format_args!(
+                            "[RESEARCH V5 SIZED][{}] \
+                             direction={:?} | \
+                             setup={:?} | \
+                             quantity={:.0} | \
+                             price=${:.2} | \
+                             notional=${:.2}",
+                            candidate.asset.symbol,
+                            candidate.direction,
+                            candidate.setup,
+                            size.quantity,
+                            size.signal_px,
+                            size.target_notional,
+                        ),
+                    );
+                }
 
 
                 // ============================================
@@ -595,7 +949,7 @@ impl ResearchV5Strategy {
                 //
                 // Temporary testing transition.
                 //
-                // Prevent repeated readiness logging on
+                // Prevent repeated entry evaluation on
                 // every incoming market-data event.
                 //
                 // This transition will be replaced once
@@ -605,6 +959,8 @@ impl ResearchV5Strategy {
 
                 self.session_phase =
                     ResearchV5SessionPhase::ManagingTrades;
+
+
             }
 
 
