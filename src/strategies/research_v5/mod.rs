@@ -4,6 +4,7 @@
 
 pub mod state;
 pub mod strategy;
+pub mod logic;
 
 
 // ============================================================
@@ -20,3 +21,6 @@ pub mod backtest_strategy;
 
 pub use strategy::make_research_v5;
 pub use backtest_strategy::make_research_v5_backtest;
+
+#[cfg(test)]
+mod tests;
