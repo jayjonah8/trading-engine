@@ -131,6 +131,11 @@ pub enum EngineEvent {
         ts_ms: i64,
     },
 
+    /// Requests a fresh engine status notification.
+    ///
+    /// Triggered periodically by the independent status poller.
+    PublishStatus,
+
     /// Backtest synchronization barrier.
     ///
     /// Confirms that all EngineEvents queued before this event
@@ -351,6 +356,10 @@ impl Engine {
                     symbols,
                     ts_ms,
                 );
+            }
+
+            EngineEvent::PublishStatus => {
+                self.send_status_notification();
             }
 
             EngineEvent::BacktestBarrier { done } => {

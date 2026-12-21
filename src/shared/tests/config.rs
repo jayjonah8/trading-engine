@@ -42,5 +42,7 @@ pub fn default_test_config() -> Config {
         enable_discord_notifications: false,
         enable_slack_notifications: false,
         closed_trade_retention_ms: None,
+        enable_status_poller: false,
+        status_poll_interval_secs: 150,
     }
 }

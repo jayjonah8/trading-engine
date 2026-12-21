@@ -109,7 +109,7 @@ use crate::strategies::{
     StrategyKind,
 };
 
-
+use crate::core::status::poller::run_status_poller;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -233,6 +233,9 @@ async fn main() -> Result<()> {
         enable_slack_notifications: true,
 
         closed_trade_retention_ms: Some(10 * 24 * 60 * 60 * 1000), // 10 days.
+
+        enable_status_poller: true,
+        status_poll_interval_secs: 150,
     };
 
 
@@ -417,6 +420,23 @@ async fn main() -> Result<()> {
         mut rx_engine,
     ) =
         mpsc::unbounded_channel::<EngineEvent>();
+
+
+    // ============================================================
+    // ENGINE STATUS POLLERS
+    // ============================================================
+
+    if cfg.enable_status_poller {
+        let tx_engine_for_status = tx_engine.clone();
+        let interval_secs = cfg.status_poll_interval_secs;
+
+        tokio::spawn(async move {
+            run_status_poller(
+                tx_engine_for_status,
+                interval_secs,
+            ).await;
+        });
+    }
 
 
     // ============================================================

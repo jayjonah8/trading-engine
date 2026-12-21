@@ -158,4 +158,10 @@ pub struct Config {
     /// may cause missed events, incorrect calculations, or unexpected
     /// strategy behavior.
     pub closed_trade_retention_ms: Option<i64>,
+
+    /// Enables periodic engine status notifications.
+    pub enable_status_poller: bool,
+
+    /// Interval between engine status notifications in seconds.
+    pub status_poll_interval_secs: u64,
 }

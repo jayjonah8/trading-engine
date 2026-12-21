@@ -3,6 +3,7 @@
 use crate::core::{
     engine::state::ExecutionMode,
     execution::Venue,
+    trades::Direction,
 };
 
 use chrono::{DateTime, Utc};
@@ -109,6 +110,9 @@ pub struct EngineStatus {
     ///
     /// This is session duration, not exchange trading sessions.
     pub total_trading_days: u64,
+
+    /// Symbols and directions of trades with remaining exposure.
+    pub open_trade_symbols: Vec<(String, Direction)>,
 }
 
 
@@ -135,7 +139,7 @@ impl Engine {
 
             execution_mode: self.cfg.execution_mode,
             execution_venue: self.cfg.execution_venue,
-            total_symbols: self.cfg.symbols.len(),
+            total_symbols: self.market_data_symbols.len(),
 
             // ====================================================
             // TRADE COUNTS
@@ -143,6 +147,7 @@ impl Engine {
 
             active_trades: self.state.trades.count_active(),
             open_trades: self.state.trades.count_with_open_quantity(),
+            open_trade_symbols: self.get_open_trade_symbols(),
             closed_trades: self.get_closed_trade_count(),
 
             // ====================================================
@@ -294,5 +299,25 @@ impl Engine {
             .signed_duration_since(self.general.starting_date)
             .num_days()
             .max(0) as u64
+    }
+
+
+    // ============================================================
+    // OPEN TRADE SYMBOLS
+    // ============================================================
+
+    /// Returns the symbols and directions of all trades
+    /// with remaining open exposure.
+    pub fn get_open_trade_symbols(&self) -> Vec<(String, Direction)> {
+        self.state
+            .trades
+            .iter()
+            .filter(|(_, trade)| {
+                trade.quantity > f64::EPSILON
+            })
+            .map(|(_, trade)| {
+                (trade.symbol.clone(), trade.direction)
+            })
+            .collect()
     }
 }
