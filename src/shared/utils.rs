@@ -47,6 +47,38 @@ pub fn get_utc_timestamp() -> String {
 }
 
 
+/// Formats the configured maximum trade duration.
+///
+/// Automatically displays the duration in seconds, minutes,
+/// hours, or days. Returns "Disabled" when no maximum
+/// trade duration is configured.
+pub fn format_max_trade_duration(
+    duration_secs: Option<u64>,
+) -> String {
+    match duration_secs {
+        Some(secs) if secs >= 86_400 => {
+            format!("{:.1} days", secs as f64 / 86_400.0)
+        }
+
+        Some(secs) if secs >= 3_600 => {
+            format!("{:.1} hours", secs as f64 / 3_600.0)
+        }
+
+        Some(secs) if secs >= 60 => {
+            format!("{:.1} min", secs as f64 / 60.0)
+        }
+
+        Some(secs) => {
+            format!("{} sec", secs)
+        }
+
+        None => {
+            "Disabled".to_string()
+        }
+    }
+}
+
+
 /// Formats the actual elapsed lifetime of a live/simulated trade.
 ///
 /// Uses the trade's wall-clock entry time and the current system time,

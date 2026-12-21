@@ -5,7 +5,19 @@ use crate::{
         engine::engine::Engine,
         execution::OrderId,
     },
-    shared::print_log,
+
+    shared::utils::{
+        print_log,
+        get_bot_name,
+        get_local_timestamp,
+    },
+
+    notifications::notifier::send_remote_message,
+
+    notifications::env_helpers::{
+        get_slack_error_channel_id,
+        get_discord_error_channel_id,
+    },
 };
 
 
@@ -90,6 +102,64 @@ impl Engine {
         message: String,
         ts_ms: i64,
     ) {
+
+        // ============================================================
+        // REMOTE NOTIFICATION MESSAGE: EXECUTION ERROR
+        // ============================================================
+
+        let order =
+            order_id.and_then(|id| self.state.orders.get(id));
+
+        let remote_message =
+            format!(
+                "🚨 Execution Error: `{}`\n\
+                 - Error: {}\n\
+                 - Symbol: {}\n\
+                 - Venue: {}\n\
+                 - Order ID: {}\n\
+                 - Venue Order ID: {}\n\
+                 - Order State: {}\n\
+                 - Strategy: {}\n\
+                 - Execution Mode: {:?}\n\
+                 - Local Time: {}",
+                get_bot_name(),
+                message,
+                order
+                    .map(|o| o.symbol.as_str())
+                    .unwrap_or("N/A"),
+                order
+                    .map(|o| format!("{:?}", o.venue))
+                    .unwrap_or_else(|| "N/A".to_string()),
+                order_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_else(|| "N/A".to_string()),
+                order
+                    .and_then(|o| o.venue_order_id.as_ref())
+                    .map(|id| id.to_string())
+                    .unwrap_or_else(|| "N/A".to_string()),
+                order
+                    .map(|o| format!("{:?}", o.state))
+                    .unwrap_or_else(|| "N/A".to_string()),
+                order
+                    .map(|o| o.strategy_id.as_str())
+                    .unwrap_or("N/A"),
+                self.execution_mode,
+                get_local_timestamp(),
+            );
+
+        send_remote_message(
+            &self.cfg,
+            remote_message,
+
+            self.cfg
+                .enable_slack_notifications
+                .then(get_slack_error_channel_id),
+
+            self.cfg
+                .enable_discord_notifications
+                .then(get_discord_error_channel_id),
+        );
+
         // ============================================================
         // ORDER-ASSOCIATED ERROR
         // ============================================================
@@ -98,6 +168,7 @@ impl Engine {
             let Some(order) =
                 self.state.orders.get(order_id)
             else {
+                // Remote error already handles for this above
                 print_log(
                     self.debug_mode,
                     true,
@@ -108,12 +179,6 @@ impl Engine {
                         ts_ms,
                     ),
                 );
-
-                // TODO:
-                // Send a remote Slack/Discord error notification in live
-                // trading. An execution error referencing an unknown OrderId
-                // may indicate lost engine state, broken event correlation,
-                // or a reconciliation problem.
 
                 return;
             };
@@ -126,6 +191,7 @@ impl Engine {
             print_log(
                 self.debug_mode,
                 true,
+                // Remote error already handles above
                 format!(
                     "[ENGINE] EXECUTION ERROR | order_id={} | venue_order_id={:?} | symbol={} | state={:?} | message={} | ts_ms={}",
                     order.id,
@@ -154,8 +220,6 @@ impl Engine {
             //
             // The execution error does not prove what happened at the venue.
             //
-            // TODO:
-            // Send a remote Slack/Discord error notification in live trading.
             //
             // TODO:
             // Add execution reconciliation/recovery. For ambiguous failures,
@@ -189,6 +253,7 @@ impl Engine {
         print_log(
             self.debug_mode,
             true,
+            // Remote error already handle above
             format!(
                 "[ENGINE] EXECUTION ERROR | order_id=None | message={} | ts_ms={}",
                 message,
@@ -197,9 +262,6 @@ impl Engine {
         );
 
 
-        // TODO:
-        // Send a remote Slack/Discord error notification in live trading.
-        //
         // TODO:
         // Add adapter/venue health and reconciliation handling for execution
         // errors that are not associated with one specific Order.

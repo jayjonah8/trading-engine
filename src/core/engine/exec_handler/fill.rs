@@ -21,9 +21,21 @@ use crate::{
         risk::TrailingStopState,
     },
 
-    shared::print_log,
-};
+    shared::utils::{
+        print_log,
+        get_bot_name,
+        get_local_timestamp,
+        fmt_decimal,
+        format_max_trade_duration,
+    },
 
+    notifications::notifier::send_remote_message,
+
+    notifications::env_helpers::{
+        get_slack_trades_channel_id,
+        get_discord_trades_channel_id,
+    },
+};
 
 // ============================================================
 // HANDLE FILL
@@ -828,6 +840,66 @@ impl Engine {
 
                         trade.state =
                             TradeState::Open;
+
+                        // ====================================================
+                        // REMOTE NOTIFICATION MESSAGE: TRADE ENTRY
+                        // ====================================================
+
+                        let entry_px =
+                            trade.avg_entry_px.unwrap_or(fill.price);
+
+                        let entry_notional =
+                            entry_px * trade.quantity;
+
+                        let max_duration =
+                            format_max_trade_duration(
+                                trade.trade_duration_secs,
+                            );
+
+                        let message =
+                            format!(
+                                "✅ Entry Trade: `{}`\n\
+                                 - Symbol: {}\n\
+                                 - Direction: {:?}\n\
+                                 - Quantity: {}\n\
+                                 - Margin: ${}\n\
+                                 - Notional: ${}\n\
+                                 - Signal Price: ${}\n\
+                                 - Executed Price: ${}\n\
+                                 - Venue: {:?}\n\
+                                 - Execution Mode: {:?}\n\
+                                 - Max Duration: {}\n\
+                                 - Strategy: {}\n\
+                                 - Trade ID: {}\n\
+                                 - Local Time: {}",
+                                get_bot_name(),
+                                trade.symbol,
+                                trade.direction,
+                                fmt_decimal(trade.quantity, 6),
+                                fmt_decimal(trade.margin_usd, 2),
+                                fmt_decimal(entry_notional, 2),
+                                fmt_decimal(trade.entry_signal_px, 4),
+                                fmt_decimal(entry_px, 4),
+                                fill.venue,
+                                self.execution_mode,
+                                max_duration,
+                                trade.strategy_id,
+                                trade.id,
+                                get_local_timestamp(),
+                            );
+
+                        send_remote_message(
+                            &self.cfg,
+                            message,
+
+                            self.cfg
+                                .enable_slack_notifications
+                                .then(get_slack_trades_channel_id),
+
+                            self.cfg
+                                .enable_discord_notifications
+                                .then(get_discord_trades_channel_id),
+                        );
                     }
                 }
 
