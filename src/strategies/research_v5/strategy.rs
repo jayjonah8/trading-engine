@@ -89,7 +89,7 @@ impl ResearchV5Strategy {
 
         let candle_config = CandleConfig::default();
 
-        Self {
+        let me = Self {
 
             // =================================================
             // GENERAL CONFIGURATION
@@ -125,7 +125,7 @@ impl ResearchV5Strategy {
             max_percent_move: 50.0,
 
             // Number of gainers and losers requested per list.
-            scanner_result_count: 15,
+            scanner_result_count: 14,
 
 
             // =================================================
@@ -258,7 +258,11 @@ impl ResearchV5Strategy {
             long_entries: 0,
 
             short_entries: 0,
-        }
+        };
+
+        me.send_startup_notification();
+
+        me
     }
 }
 

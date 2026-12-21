@@ -169,7 +169,7 @@ impl Engine {
                 fmt_signed(status.total_realized_pnl, 2),
                 fmt_signed(total_net_pnl, 2),
                 fmt_decimal(status.total_execution_fees, 2),
-                status.total_trading_days,
+                fmt_decimal(status.total_trading_days, 2),
                 get_local_timestamp(),
             );
 

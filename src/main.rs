@@ -156,8 +156,8 @@ async fn main() -> Result<()> {
         //
         symbols: vec![
             "AAPL".to_string(),
-            "MSFT".to_string(),
-            "NVDA".to_string(),
+            // "MSFT".to_string(),
+            // "NVDA".to_string(),
         ],
 
         // symbols: vec![
@@ -212,8 +212,8 @@ async fn main() -> Result<()> {
         // ============================================================
         // RISK LIMITS
         // ============================================================
-        max_active_trades: Some(20),
-        max_active_assets: Some(20),
+        max_active_trades: Some(100),
+        max_active_assets: Some(100),
         max_active_trades_per_symbol: Some(20),
         max_active_trades_per_strategy: Some(20),
 
@@ -227,7 +227,7 @@ async fn main() -> Result<()> {
 
         close_trades_on_startup: false,
     
-        custom_starting_balance: 1_600.0,
+        custom_starting_balance: 5_000.0,
 
         enable_discord_notifications: true,
         enable_slack_notifications: true,

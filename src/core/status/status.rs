@@ -109,7 +109,7 @@ pub struct EngineStatus {
     /// Number of elapsed calendar days since the engine started.
     ///
     /// This is session duration, not exchange trading sessions.
-    pub total_trading_days: u64,
+    pub total_trading_days: f64,
 
     /// Symbols and directions of trades with remaining exposure.
     pub open_trade_symbols: Vec<(String, Direction)>,
@@ -286,7 +286,8 @@ impl Engine {
     // TOTAL TRADING DAYS
     // ============================================================
 
-    /// Returns elapsed calendar days since engine start.
+    /// Returns elapsed calendar days since engine start,
+    /// including fractional days.
     ///
     /// Backtest uses historical replay time.
     ///
@@ -294,11 +295,11 @@ impl Engine {
     ///
     /// NOTE:
     /// Includes weekends and holidays.
-    pub fn get_total_trading_days(&self) -> u64 {
+    pub fn get_total_trading_days(&self) -> f64 {
         self.get_current_engine_date()
             .signed_duration_since(self.general.starting_date)
-            .num_days()
-            .max(0) as u64
+            .num_seconds()
+            .max(0) as f64 / 86_400.0
     }
 
 
