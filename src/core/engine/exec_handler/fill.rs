@@ -26,7 +26,9 @@ use crate::{
         get_bot_name,
         get_local_timestamp,
         fmt_decimal,
+        fmt_signed,
         format_max_trade_duration,
+        format_trade_duration_from_timestamps,
     },
 
     notifications::notifier::send_remote_message,
@@ -1222,6 +1224,86 @@ impl Engine {
                                 total_trade_pnl,
                                 fill.ts_ms,
                             ),
+                        );
+
+
+                        // ====================================================
+                        // REMOTE NOTIFICATION MESSAGE: TRADE EXIT
+                        // ====================================================
+
+                        let pnl_percent =
+                            if entry_notional > 0.0 {
+                                (total_trade_pnl / entry_notional) * 100.0
+                            } else {
+                                0.0
+                            };
+
+                        let total_fees =
+                            trade.entry_fees + trade.exit_fees;
+
+                        let trade_duration =
+                            trade.opened_ts_ms
+                                .map(|opened_ms| {
+                                    format_trade_duration_from_timestamps(
+                                        opened_ms,
+                                        fill.ts_ms,
+                                    )
+                                })
+                                .unwrap_or_else(|| "N/A".to_string());
+
+                        let message =
+                            format!(
+                                "🔻 Exit Trade: `{}`\n\
+                                - Symbol: {}\n\
+                                - Direction: {:?}\n\
+                                - Quantity: {}\n\
+                                - Margin: ${}\n\
+                                - Notional: ${}\n\
+                                - Entry Price: ${}\n\
+                                - Exit Price: ${}\n\
+                                - Gross PnL: ${}\n\
+                                - Net PnL: ${}\n\
+                                - PnL Percent: {}%\n\
+                                - Total Fees: ${}\n\
+                                - Venue: {:?}\n\
+                                - Execution Mode: {:?}\n\
+                                - Exit Purpose: {:?}\n\
+                                - Trade Duration: {}\n\
+                                - Strategy: {}\n\
+                                - Trade ID: {}\n\
+                                - Local Time: {}",
+                                get_bot_name(),
+                                trade.symbol,
+                                trade.direction,
+                                fmt_decimal(trade.exited_quantity, 6),
+                                fmt_decimal(trade.margin_usd, 2),
+                                fmt_decimal(entry_notional, 2),
+                                fmt_decimal(entry_px, 4),
+                                fmt_decimal(avg_exit_px, 4),
+                                fmt_signed(gross_trade_pnl, 2),
+                                fmt_signed(total_trade_pnl, 2),
+                                fmt_signed(pnl_percent, 2),
+                                fmt_decimal(total_fees, 2),
+                                fill.venue,
+                                self.execution_mode,
+                                order_purpose,
+                                trade_duration,
+                                trade.strategy_id,
+                                trade.id,
+                                get_local_timestamp(),
+                            );
+
+                        send_remote_message(
+                            &self.cfg,
+                            message,
+
+                            self.cfg
+                                .enable_slack_notifications
+                                .then(get_slack_trades_channel_id),
+
+                            self.cfg
+                                .enable_discord_notifications
+                                .then(get_discord_trades_channel_id),
                         );
 
 

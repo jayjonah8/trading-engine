@@ -116,11 +116,13 @@ pub fn format_trade_duration(
 }
 
 
-/// Formats the historical elapsed lifetime of a backtest trade.
+/// Formats the elapsed lifetime of a trade using its recorded
+/// opening and closing timestamps.
 ///
-/// Uses the trade's historical open timestamp and historical close timestamp,
-/// automatically displaying the duration in seconds, minutes, hours, or days.
-pub fn format_backtest_trade_duration(
+/// Supports Live, Paper, Simulation, and Backtest trades.
+/// Automatically displays the duration in seconds, minutes,
+/// hours, or days.
+pub fn format_trade_duration_from_timestamps(
     opened_ms: i64,
     closed_ms: i64,
 ) -> String {
