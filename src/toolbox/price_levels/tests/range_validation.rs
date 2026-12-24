@@ -46,7 +46,7 @@ use crate::toolbox::price_levels::visualization::generate_price_ranges_chart;
 // TEST CONFIGURATION
 // ====================================================
 
-const TEST_SYMBOL: &str = "VVV";
+const TEST_SYMBOL: &str = "ETH";
 
 const TEST_TIMEFRAME: Timeframe = Timeframe::FIVE_MINUTES;
 
@@ -69,9 +69,9 @@ const TEST_LOOKBACK_SECS: u64 = 24 * 60 * 60;
 // Start date is inclusive.
 // End date is exclusive.
 
+// only uses when USE_HISTORICAL_RANGE = true
 const TEST_START_DATE: &str = "2026-11-07 00:00:00";
 const TEST_END_DATE: &str = "2026-11-09 00:00:00";
-
 
 // ====================================================
 // PARSE HISTORICAL DATE
