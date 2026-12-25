@@ -7,13 +7,16 @@ use std::{
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
-use crate::core::{
-    engine::engine::EngineEvent,
-    engine_view::EngineView,
-};
-use crate::market::{
-    candle_history::CandleHistory,
-    timeframe::Timeframe,
+use crate::{
+    core::{
+        engine::engine::EngineEvent,
+        engine_view::EngineView,
+    },
+    market::{
+        candle_history::CandleHistory,
+        timeframe::Timeframe,
+    },
+    toolbox::TradeCooldown,
 };
 
 pub struct ResearchV6Strategy {
@@ -55,6 +58,9 @@ pub struct ResearchV6Strategy {
 
     /// Stores completed candles received from live market data.
     pub candle_history: CandleHistory,
+
+    /// Tracks per-symbol cooldowns for new trade entries.
+    pub trade_cooldown_ms: TradeCooldown,
 
     // ============================================================
     // ASSET ELIGIBILITY SCAN STATE

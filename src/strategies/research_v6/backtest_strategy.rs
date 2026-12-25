@@ -20,6 +20,7 @@ use crate::{
     },
     shared::print_log,
     strategies::Strategy,
+    toolbox::TradeCooldown,
 };
 
 use super::backtest_state::ResearchV6BacktestStrategy;
@@ -132,6 +133,9 @@ impl ResearchV6BacktestStrategy {
 
             // Historical market data.
             candle_history: CandleHistory::new(candle_config.history_retention),
+
+            // Strategy settings
+            trade_cooldown_ms: TradeCooldown::new(2_000), // 2 seconds.
         };
 
         me

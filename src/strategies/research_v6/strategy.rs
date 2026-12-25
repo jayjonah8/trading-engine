@@ -20,6 +20,7 @@ use crate::{
     },
     shared::print_log,
     strategies::Strategy,
+    toolbox::TradeCooldown,
 };
 
 use super::state::ResearchV6Strategy;
@@ -96,6 +97,9 @@ impl ResearchV6Strategy {
 
             // Market data history.
             candle_history: CandleHistory::new(candle_config.history_retention),
+
+            // Strategy settings
+            trade_cooldown_ms: TradeCooldown::new(2_000), 
         };
 
         me
