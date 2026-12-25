@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
@@ -61,7 +61,7 @@ impl ResearchV6Strategy {
             debug_mode: true,
 
             // Trade sizing and limits.
-            max_strategy_capital_usd: 5000.0,
+            max_strategy_capital_usd: 5_000.0,
             trade_amount_usd: 500.0,
             max_trades_allowed: 10,
 
@@ -71,6 +71,11 @@ impl ResearchV6Strategy {
             min_24h_move_pct: None,
             max_24h_move_pct: None,
             min_range_width_pct: 1.0,
+
+            // Asset eligibility scan state.
+            asset_scan_interval_secs: 5 * 60,
+            last_asset_scan_at_ms: None,
+            eligible_symbols: HashSet::new(),
 
             // Engine communication.
             tx_engine,

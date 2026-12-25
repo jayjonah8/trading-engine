@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
@@ -49,4 +49,17 @@ pub struct ResearchV6BacktestStrategy {
 
     /// Stores completed candles received during historical replay.
     pub candle_history: CandleHistory,
+
+    // ============================================================
+    // ASSET ELIGIBILITY SCAN STATE
+    // ============================================================
+
+    /// Seconds between eligibility scans. Start with 5 * 60.
+    pub asset_scan_interval_secs: u64,
+
+    /// Event timestamp of the last completed eligibility scan.
+    pub last_asset_scan_at_ms: Option<i64>,
+
+    /// Symbols that passed the most recent scan.
+    pub eligible_symbols: HashSet<String>,
 }

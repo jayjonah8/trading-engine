@@ -1,6 +1,7 @@
 // Live strategy.
 pub mod state;
 pub mod strategy;
+pub mod logic;
 
 // Backtest strategy.
 pub mod backtest_state;

@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
@@ -51,6 +51,8 @@ use super::backtest_state::ResearchV6BacktestStrategy;
 
 Todos:
 
+- Create the trade duraction function to calculate the ideal trade duration (half of the mean reversion round trip for max profit)
+
 - Create a function that fetches all the eligible assets that can be traded. 
     - Every configured time (ex. 5 minutes based off timestamps not system time or a timer)
     Requirements:
@@ -86,6 +88,11 @@ impl ResearchV6BacktestStrategy {
             min_24h_move_pct: None,
             max_24h_move_pct: None,
             min_range_width_pct: 1.0,
+
+            // Asset eligibility scan state.
+            asset_scan_interval_secs: 5 * 60,
+            last_asset_scan_at_ms: None,
+            eligible_symbols: HashSet::new(),
 
             // Engine communication.
             tx_engine,
