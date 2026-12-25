@@ -1,0 +1,216 @@
+// ============================================================
+// ASSET SCAN DESCRIPTION
+// ============================================================
+//
+// Shared eligibility scanner for live trading and backtesting.
+// Uses completed one-minute candles for 24-hour USD volume and
+// absolute price change. The strategy supplies the RVOL timeframe
+// and lookback.
+//
+// Each filter is optional. The scan returns the eligible symbols
+// and the first rejection reason for each excluded symbol.
+
+use std::collections::{BTreeMap, HashSet};
+
+use crate::{
+    core::events::Bar,
+    indicators::{price_pct_change, relative_volume, volume_usd},
+    market::{candle_history::CandleHistory, timeframe::Timeframe},
+};
+
+const MINUTE_MS: i64 = 60_000;
+const MINUTES_PER_DAY: usize = 24 * 60;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AssetFilters {
+    pub min_volume_usd: Option<f64>,
+    pub min_rvol: Option<f64>,
+    pub min_24h_move_pct: Option<f64>,
+    pub max_24h_move_pct: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanRejection {
+    MissingCandleAtBoundary,
+    Incomplete24hHistory,
+    Unavailable24hVolume,
+    BelowMinVolume,
+    MissingRvolCandleAtBoundary,
+    UnavailableRvol,
+    BelowMinRvol,
+    Unavailable24hMove,
+    BelowMin24hMove,
+    AboveMax24hMove,
+}
+
+#[derive(Debug)]
+pub struct AssetScanResult {
+    pub as_of_ms: i64,
+    pub eligible_symbols: HashSet<String>,
+    pub rejected_symbols: BTreeMap<String, ScanRejection>,
+}
+
+/// Scans candidates after the candles for `as_of_ms` have been ingested.
+/// `rvol_period` counts prior candles. For example, 20 five-minute candles
+/// form a 100-minute baseline for the latest completed five-minute candle.
+pub fn scan_eligible_assets(
+    candle_history: &CandleHistory,
+    candidate_symbols: &HashSet<String>,
+    filters: &AssetFilters,
+    rvol_timeframe: Timeframe,
+    rvol_period: usize,
+    as_of_ms: i64,
+) -> AssetScanResult {
+    // Start a fresh result for this scan timestamp.
+    let mut result = AssetScanResult {
+        as_of_ms,
+        eligible_symbols: HashSet::new(),
+        rejected_symbols: BTreeMap::new(),
+    };
+
+    let rvol_bar_interval_ms = rvol_timeframe.as_secs() as i64 * 1_000;
+
+    for symbol in candidate_symbols {
+        // Load one-minute candles for the 24-hour checks.
+        let minute_bars =
+            completed_bars_through(candle_history, symbol, Timeframe::ONE_MINUTE, as_of_ms);
+
+        // Load the configured RVOL timeframe only when the filter is enabled.
+        // Reuse the one-minute history if RVOL uses the same timeframe.
+        let rvol_history = (filters.min_rvol.is_some() && rvol_bar_interval_ms != MINUTE_MS)
+            .then(|| completed_bars_through(candle_history, symbol, rvol_timeframe, as_of_ms));
+        let rvol_bars = rvol_history.as_deref().unwrap_or(&minute_bars);
+
+        // Save the eligible symbol or its first rejection reason.
+        match check_eligibility(
+            &minute_bars,
+            rvol_bars,
+            filters,
+            rvol_period,
+            rvol_bar_interval_ms,
+            as_of_ms,
+        ) {
+            Ok(()) => {
+                result.eligible_symbols.insert(symbol.clone());
+            }
+            Err(reason) => {
+                result.rejected_symbols.insert(symbol.clone(), reason);
+            }
+        }
+    }
+
+    result
+}
+
+/// Loads completed candles through the scan timestamp to prevent replay look-ahead.
+fn completed_bars_through(
+    candle_history: &CandleHistory,
+    symbol: &str,
+    timeframe: Timeframe,
+    as_of_ms: i64,
+) -> Vec<Bar> {
+    candle_history
+        .get(symbol, timeframe)
+        .map(|history| {
+            history
+                .iter()
+                .filter(|bar| bar.end.timestamp_millis() <= as_of_ms)
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Checks one symbol against the scan timestamp and each enabled filter.
+/// Returns the first reason the symbol fails a check.
+fn check_eligibility(
+    minute_bars: &[Bar],
+    rvol_bars: &[Bar],
+    filters: &AssetFilters,
+    rvol_period: usize,
+    rvol_bar_interval_ms: i64,
+    as_of_ms: i64,
+) -> Result<(), ScanRejection> {
+    use ScanRejection::*;
+
+    // Require a fresh one-minute candle at the scan timestamp.
+    if minute_bars.last().map(|bar| bar.end.timestamp_millis()) != Some(as_of_ms) {
+        return Err(MissingCandleAtBoundary);
+    }
+
+    // Price change needs an extra candle for the close at the start of the window.
+    let needs_24h_move = filters.min_24h_move_pct.is_some() || filters.max_24h_move_pct.is_some();
+    let required_24h_bars = if needs_24h_move {
+        MINUTES_PER_DAY + 1
+    } else {
+        MINUTES_PER_DAY
+    };
+
+    // Require an uninterrupted one-minute window for enabled 24-hour filters.
+    if (needs_24h_move || filters.min_volume_usd.is_some())
+        && !has_contiguous_tail(minute_bars, required_24h_bars, MINUTE_MS)
+    {
+        return Err(Incomplete24hHistory);
+    }
+
+    // Apply the minimum 24-hour USD volume when configured.
+    if let Some(min_volume_usd) = filters.min_volume_usd {
+        let volume = volume_usd(minute_bars, MINUTES_PER_DAY, as_of_ms)
+            .filter(|value| value.is_finite())
+            .ok_or(Unavailable24hVolume)?;
+
+        if volume < min_volume_usd {
+            return Err(BelowMinVolume);
+        }
+    }
+
+    // Apply the minimum RVOL using candles from the configured timeframe.
+    if let Some(min_rvol) = filters.min_rvol {
+        // Require the RVOL candle to close at the same scan timestamp.
+        if rvol_bars.last().map(|bar| bar.end.timestamp_millis()) != Some(as_of_ms) {
+            return Err(MissingRvolCandleAtBoundary);
+        }
+
+        // Require the latest candle plus the configured number of prior candles.
+        let required_rvol_bars = rvol_period.checked_add(1).ok_or(UnavailableRvol)?;
+        if rvol_period == 0
+            || !has_contiguous_tail(rvol_bars, required_rvol_bars, rvol_bar_interval_ms)
+        {
+            return Err(UnavailableRvol);
+        }
+
+        let rvol = relative_volume(rvol_bars, rvol_period)
+            .filter(|value| value.is_finite())
+            .ok_or(UnavailableRvol)?;
+
+        if rvol < min_rvol {
+            return Err(BelowMinRvol);
+        }
+    }
+
+    // Apply both 24-hour bounds to the magnitude of the price move.
+    if needs_24h_move {
+        let move_pct = price_pct_change(minute_bars, MINUTES_PER_DAY, as_of_ms)
+            .filter(|value| value.is_finite())
+            .ok_or(Unavailable24hMove)?
+            .abs();
+
+        if filters.min_24h_move_pct.is_some_and(|min| move_pct < min) {
+            return Err(BelowMin24hMove);
+        }
+
+        if filters.max_24h_move_pct.is_some_and(|max| move_pct > max) {
+            return Err(AboveMax24hMove);
+        }
+    }
+
+    Ok(())
+}
+
+/// Checks that the latest `count` candles exist and close one bar interval apart.
+fn has_contiguous_tail(bars: &[Bar], count: usize, bar_interval_ms: i64) -> bool {
+    bars.len() >= count
+        && bars[bars.len() - count..].windows(2).all(|pair| {
+            pair[1].end.timestamp_millis() - pair[0].end.timestamp_millis() == bar_interval_ms
+        })
+}

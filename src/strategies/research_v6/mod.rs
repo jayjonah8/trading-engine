@@ -1,7 +1,9 @@
 // Live strategy.
 pub mod state;
 pub mod strategy;
-pub mod logic;
+pub mod shared_logic;
+pub mod backtest_logic;
+pub mod live_logic;
 
 // Backtest strategy.
 pub mod backtest_state;

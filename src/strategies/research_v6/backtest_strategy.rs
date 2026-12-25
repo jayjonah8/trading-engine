@@ -13,6 +13,7 @@ use crate::{
     market::{
         candle::CandleConfig,
         candle_history::CandleHistory,
+        timeframe::Timeframe,
     },
     shared::print_log,
     strategies::Strategy,
@@ -20,21 +21,23 @@ use crate::{
 
 use super::backtest_state::ResearchV6BacktestStrategy;
 
-
 // ============================================================
 // STRATEGY V6 BACKTEST DESCRIPTION
 // ============================================================
 //
 // Research V6 backtest strategy.
 //
+// Scan observed symbols on configured replay-time boundaries. Apply
+// optional filters for 24-hour USD volume, RVOL, and the minimum and
+// maximum absolute 24-hour price move. Log scan results locally.
+//
 // Replay mean reversion near support or resistance. Rank price levels
 // by strength and volume using data available at each decision point,
 // then compare the replay price with both boundaries of the range.
 //
-// Apply the configurable minimum range width (e.g., 1.8%), minimum USD
-// volume around $900,000–$1,000,000, RVOL threshold, and optional cap on
-// the absolute 24-hour price move. When ATR is high, favor the widest
-// valid range and review the 24-hour move and density of price levels.
+// Apply the configured minimum range width during range selection.
+// When ATR is high, favor the widest valid range and review the
+// 24-hour move and density of price levels.
 //
 // Simulate stops beyond the range and set take profit at a configurable
 // fraction of the range width toward the opposite boundary. Aim for
@@ -46,24 +49,8 @@ use super::backtest_state::ResearchV6BacktestStrategy;
 // and exits locally. Evaluate the base strategy before adding BTC
 // vacuum handling.
 
-
-/*
-
-Todos:
-
-- Create the trade duraction function to calculate the ideal trade duration (half of the mean reversion round trip for max profit)
-
-- Create a function that fetches all the eligible assets that can be traded. 
-    - Every configured time (ex. 5 minutes based off timestamps not system time or a timer)
-    Requirements:
-        - min_volume_usd
-        - min_rvol
-        - max_24h_move_pct
-        - min_24h_move_pct
-        - min_range_width_pct
-
-*/
-
+// TODO: Select valid ranges for eligible symbols using min_range_width_pct.
+// TODO: Estimate trade duration from half of the mean-reversion round trip.
 
 impl ResearchV6BacktestStrategy {
     pub fn new(
@@ -92,6 +79,10 @@ impl ResearchV6BacktestStrategy {
             // Asset eligibility scan state.
             asset_scan_interval_secs: 5 * 60,
             last_asset_scan_at_ms: None,
+            next_asset_scan_at_ms: None,
+            rvol_timeframe: Timeframe::FIVE_MINUTES,
+            rvol_period: 20,
+            observed_symbols: HashSet::new(),
             eligible_symbols: HashSet::new(),
 
             // Engine communication.
@@ -163,12 +154,19 @@ impl Strategy for ResearchV6BacktestStrategy {
                 let close_timestamp_ms = bar.end.timestamp_millis();
                 let close_price = bar.close;
 
+                // Run the pending scan before adding data from this later timestamp.
+                self.maybe_scan_assets(close_timestamp_ms);
+
+                // Add this symbol to the candidate universe for subsequent asset scans.
+                // The set keeps one entry per symbol across repeated candle events.
+                self.observed_symbols.insert(ev.symbol.clone());
+
                 self.candle_history.push(bar);
 
                 if self.debug_mode {
                     print_log(
                         self.debug_mode,
-                        true,
+                        false,
                         format_args!(
                             "[RESEARCH V6 BACKTEST CANDLE][{}][{}s] \
                              close=${:.4} | timestamp_ms={} | stored={}",

@@ -13,6 +13,7 @@ use crate::{
     market::{
         candle::CandleConfig,
         candle_history::CandleHistory,
+        timeframe::Timeframe,
     },
     shared::print_log,
     strategies::Strategy,
@@ -20,22 +21,23 @@ use crate::{
 
 use super::state::ResearchV6Strategy;
 
-
 // ============================================================
 // STRATEGY V6 DESCRIPTION
 // ============================================================
 //
 // Research V6 live strategy.
 //
+// Scan observed symbols on configured candle-close boundaries. Apply
+// optional filters for 24-hour USD volume, RVOL, and the minimum and
+// maximum absolute 24-hour price move.
+//
 // Trade mean reversion near support or resistance. Rank price levels
 // from the price-level toolbox by strength and volume, then compare
 // the current price with both boundaries of the selected range.
 //
-// Require a configurable minimum range width (e.g., 1.8%), sufficient
-// RVOL, and minimum USD volume around $900,000–$1,000,000. Allow a
-// configurable cap on the absolute 24-hour price move. When ATR is
-// high, favor the widest valid range and review the 24-hour move and
-// how densely support and resistance levels cluster.
+// Apply the configured minimum range width during range selection.
+// When ATR is high, favor the widest valid range and review the
+// 24-hour move and how densely support and resistance levels cluster.
 //
 // Place stops beyond the range and set take profit at a configurable
 // fraction of the range width toward the opposite boundary. Aim for
@@ -47,6 +49,8 @@ use super::state::ResearchV6Strategy;
 // Send debug and trade lifecycle messages to a remote debug or output
 // channel. Defer BTC vacuum handling until after the base backtest.
 
+// TODO: Select valid ranges for eligible symbols using min_range_width_pct.
+// TODO: Estimate trade duration from half of the mean-reversion round trip.
 
 impl ResearchV6Strategy {
     pub fn new(
@@ -75,6 +79,10 @@ impl ResearchV6Strategy {
             // Asset eligibility scan state.
             asset_scan_interval_secs: 5 * 60,
             last_asset_scan_at_ms: None,
+            next_asset_scan_at_ms: None,
+            rvol_timeframe: Timeframe::FIVE_MINUTES,
+            rvol_period: 20,
+            observed_symbols: HashSet::new(),
             eligible_symbols: HashSet::new(),
 
             // Engine communication.
@@ -142,6 +150,16 @@ impl Strategy for ResearchV6Strategy {
 
             AppEvent::BarClosed(bar) => {
                 let timeframe = bar.timeframe;
+                let close_timestamp_ms = bar.end.timestamp_millis();
+                let close_price = bar.close;
+
+                // Run the pending scan before adding data from this later timestamp.
+                self.maybe_scan_assets(close_timestamp_ms);
+
+                // Add this symbol to the candidate universe for subsequent scans.
+                // The set keeps one entry per symbol across repeated candle events.
+                self.observed_symbols.insert(ev.symbol.clone());
+                
                 self.candle_history.push(bar);
 
                 if self.debug_mode {
@@ -149,9 +167,12 @@ impl Strategy for ResearchV6Strategy {
                         self.debug_mode,
                         true,
                         format_args!(
-                            "[RESEARCH V6 CANDLE][{}][{}s] stored={}",
+                            "[RESEARCH V6 CANDLE][{}][{}s] \
+                             close=${:.4} | timestamp_ms={} | stored={}",
                             ev.symbol,
                             timeframe.as_secs(),
+                            close_price,
+                            close_timestamp_ms,
                             self.candle_history.len(&ev.symbol, timeframe),
                         ),
                     );

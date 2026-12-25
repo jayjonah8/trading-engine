@@ -8,7 +8,10 @@ use crate::core::{
     engine::engine::EngineEvent,
     engine_view::EngineView,
 };
-use crate::market::candle_history::CandleHistory;
+use crate::market::{
+    candle_history::CandleHistory,
+    timeframe::Timeframe,
+};
 
 pub struct ResearchV6BacktestStrategy {
     /// Enables backtest strategy event processing.
@@ -55,10 +58,33 @@ pub struct ResearchV6BacktestStrategy {
     // ============================================================
 
     /// Seconds between eligibility scans. Start with 5 * 60.
+    /// 
+    /// Keep the scan interval a multiple of the RVOL timeframe so 
+    /// their boundaries line up. A scan at the final replay timestamp stays pending unless the replay emits a later candle or explicitly flushes that boundary.
     pub asset_scan_interval_secs: u64,
 
     /// Event timestamp of the last completed eligibility scan.
     pub last_asset_scan_at_ms: Option<i64>,
+
+    /// Candle timeframe used to calculate relative volume (RVOL).
+    ///
+    /// RVOL compares the latest completed candle's volume with the
+    /// average volume of the prior `rvol_period` candles.
+    /// For example, `Timeframe::FIVE_MINUTES` with `rvol_period: 20`
+    /// uses a 100-minute baseline.
+    ///
+    /// When the RVOL filter is enabled, the latest candle must close
+    /// at the scan timestamp. The 24-hour filters use one-minute candles.
+    pub rvol_timeframe: Timeframe,
+
+    // Number of prior candles used as the relative volume baseline.
+    pub rvol_period: usize,
+
+    /// Next replay-time boundary to scan.
+    pub next_asset_scan_at_ms: Option<i64>,
+
+    /// Symbols observed in completed replay candles.
+    pub observed_symbols: HashSet<String>,
 
     /// Symbols that passed the most recent scan.
     pub eligible_symbols: HashSet<String>,
