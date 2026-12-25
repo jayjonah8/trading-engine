@@ -200,12 +200,16 @@ async fn main() -> Result<()> {
         // ============================================================
 
         // First 28 hours of October 2026 (crosses into second chunk).
-        backtest_start: "2026-10-01T00:00:00Z".to_string(),
-        backtest_end: "2026-10-02T04:00:00Z".to_string(),
+        // backtest_start: "2026-10-01T00:00:00Z".to_string(),
+        // backtest_end: "2026-10-02T04:00:00Z".to_string(),
 
         // First two days of October 2026.
         // backtest_start: "2026-10-01T00:00:00Z".to_string(),
         // backtest_end: "2026-10-03T00:00:00Z".to_string(),
+
+        // First four days of October 2026.
+        backtest_start: "2026-10-01T00:00:00Z".to_string(),
+        backtest_end: "2026-10-05T00:00:00Z".to_string(),
 
         // Full month of October 2026 (31 days).
         // backtest_start: "2026-10-01T00:00:00Z".to_string(),
@@ -232,7 +236,7 @@ async fn main() -> Result<()> {
         backtest_min_trade_interval: Duration::from_millis(300), 
 
         // backtest_chunk_days: None,
-        backtest_chunk_days: Some(1),
+        backtest_chunk_days: Some(2),
 
         // ============================================================
         // RISK LIMITS

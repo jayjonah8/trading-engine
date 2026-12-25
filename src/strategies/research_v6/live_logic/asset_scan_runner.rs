@@ -76,7 +76,7 @@ impl ResearchV6Strategy {
             for (symbol, reason) in &result.rejected_symbols {
                 print_log(
                     self.debug_mode,
-                    true,
+                    false,
                     format_args!(
                         "[RESEARCH V6 ASSET SCAN][{}] \
                          timestamp_ms={} | rejected={:?}",

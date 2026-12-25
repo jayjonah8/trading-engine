@@ -76,7 +76,7 @@ impl ResearchV6BacktestStrategy {
             for (symbol, reason) in &result.rejected_symbols {
                 print_log(
                     self.debug_mode,
-                    true,
+                    false,
                     format_args!(
                         "[RESEARCH V6 BACKTEST ASSET SCAN][{}] \
                          timestamp_ms={} | rejected={:?}",
