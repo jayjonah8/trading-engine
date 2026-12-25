@@ -57,6 +57,9 @@ pub fn log_price_levels_detailed(
         return;
     }
 
+    // Add a blank line before the detailed block.
+    println!();
+
     log_price_levels_summary(debug_mode, strategy_name, snapshot, current_price);
 
     for (level_type, heading) in [
@@ -73,7 +76,11 @@ pub fn log_price_levels_detailed(
             ),
         );
 
-        for level in snapshot.levels.iter().filter(|level| level.level_type == level_type) {
+        for level in snapshot
+            .levels
+            .iter()
+            .filter(|level| level.level_type == level_type)
+        {
             print_log(
                 debug_mode,
                 true,
@@ -113,4 +120,9 @@ pub fn log_price_levels_detailed(
             ),
         );
     }
+
+    // Add a blank line after the detailed block.
+    println!();
 }
+
+

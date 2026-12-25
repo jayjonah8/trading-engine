@@ -70,7 +70,7 @@ impl ResearchV6BacktestStrategy {
 
             print_log(
                 self.debug_mode,
-                true,
+                false,
                 format_args!(
                     "[RESEARCH V6 BACKTEST ASSET SCAN] \
                      timestamp_ms={} | candidates={} | eligible={} | failed_this_scan={} | symbols=[{}]",
@@ -131,7 +131,7 @@ impl ResearchV6BacktestStrategy {
             let Some(current_price) = current_price else {
                 print_log(
                     self.debug_mode,
-                    true,
+                    false,
                     format_args!(
                         "[{} PRICE LEVELS][{}] as_of_ms={} | no completed candle",
                         strategy_name, symbol, as_of_ms,
@@ -162,7 +162,7 @@ impl ResearchV6BacktestStrategy {
             } else {
                 print_log(
                     self.debug_mode,
-                    true,
+                    false,
                     format_args!(
                         "[{} PRICE LEVELS][{}] as_of_ms={} | price=${:.8} | no detector snapshot",
                         strategy_name, symbol, as_of_ms, current_price,
