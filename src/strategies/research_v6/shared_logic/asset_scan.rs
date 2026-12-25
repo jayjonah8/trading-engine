@@ -36,19 +36,39 @@ pub struct AssetFilters {
     pub max_24h_move_pct: Option<f64>,
 }
 
+/// The first reason a symbol failed an asset eligibility scan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScanRejection {
-    /// No one-minute candle within the allowed age.
+    /// No completed one-minute candle is within the allowed age.
     MissingCandleAtBoundary,
+
+    /// The consecutive one-minute window is incomplete.
+    /// Volume needs 1,440 candles, and price change needs 1,441.
     Incomplete24hHistory,
+
+    /// The volume indicator returned no value or a non-finite total.
     Unavailable24hVolume,
+
+    /// The 24-hour USD volume is below the configured minimum.
     BelowMinVolume,
-    /// No RVOL candle within the allowed age.
+
+    /// No completed RVOL candle is within one bar of the scan timestamp.
     MissingRvolCandleAtBoundary,
+
+    /// The RVOL lookback is invalid, the consecutive baseline is incomplete,
+    /// or the indicator returned no finite value.
     UnavailableRvol,
+
+    /// The relative volume ratio is below the configured minimum.
     BelowMinRvol,
+
+    /// The price-change indicator returned no value or a non-finite percentage.
     Unavailable24hMove,
+
+    /// The absolute 24-hour price move is below the configured minimum.
     BelowMin24hMove,
+
+    /// The absolute 24-hour price move exceeds the configured maximum.
     AboveMax24hMove,
 }
 
