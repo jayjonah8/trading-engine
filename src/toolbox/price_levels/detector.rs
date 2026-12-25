@@ -164,6 +164,11 @@ impl PriceLevelDetector {
         }
     }
 
+    // Returns the candle timeframe configured for price-level detection.
+    pub fn timeframe(&self) -> Timeframe {
+        self.config.timeframe
+    }
+
     // ====================================================
     // UPDATE LEVELS
     // ====================================================

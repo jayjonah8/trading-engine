@@ -3,6 +3,7 @@ pub mod detector;
 pub mod types;
 pub mod range;
 pub mod visualization;
+pub mod logging;
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ pub use types::{
 };
 
 pub use visualization::generate_price_levels_chart;
+pub use logging::{log_price_levels_detailed, log_price_levels_summary};
 
 // ====================================================
 // TODO: MULTI-TIMEFRAME CONFLUENCE
