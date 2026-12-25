@@ -21,6 +21,7 @@ use crate::{
     shared::print_log,
     strategies::Strategy,
     toolbox::TradeCooldown,
+    toolbox::price_levels::{PriceLevelConfig, PriceLevelDetector},
 };
 
 use super::state::ResearchV6Strategy;
@@ -63,6 +64,12 @@ impl ResearchV6Strategy {
     ) -> Self {
         let candle_config = CandleConfig::default();
 
+        let price_level_config = PriceLevelConfig {
+            timeframe: Timeframe::FIVE_MINUTES,
+            lookback_secs: 6 * 60 * 60, // 6 hours.
+            ..PriceLevelConfig::default()
+};
+
         let me = Self {
             // General configuration.
             enable_strategy: true,
@@ -100,6 +107,9 @@ impl ResearchV6Strategy {
 
             // Strategy settings
             trade_cooldown_ms: TradeCooldown::new(2_000), 
+
+            // Price level state
+            price_level_detector: PriceLevelDetector::new(price_level_config),
         };
 
         me

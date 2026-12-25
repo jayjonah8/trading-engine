@@ -21,6 +21,7 @@ use crate::{
     shared::print_log,
     strategies::Strategy,
     toolbox::TradeCooldown,
+    toolbox::price_levels::{PriceLevelConfig, PriceLevelDetector},
 };
 
 use super::backtest_state::ResearchV6BacktestStrategy;
@@ -65,29 +66,6 @@ TODOS:
     - Estimate trade duration from half of the mean-reversion round trip.
 
     - Dont enter into a trades is the symbol for this strategy is already active, or the strategies max trades has been reached.
-        - Add a cooldown do the strategy do not send a buch of trade to quick. Can make the cooldown a toolbox feature if you dont have it already.
-
-
-    - (Do Later) The asset scanner might be changing assets too quickly. See how the bot works before
-      adding any changes though. Overall its working nicely. May different (lowering) rvol thresholds during backtesting. 
-    // ============================================================
-    // ASSET SCANNER V1 — BACKTEST NOTES
-    // ============================================================
-    //
-    // Keep V1 as-is while observing how eligibility changes affect entries.
-    // The five-minute refresh is a concern if symbols repeatedly drop off
-    // while valid range setups are forming. Continue managing open positions
-    // even when their symbols become ineligible for new entries.
-    //
-    // Compare minimum RVOL settings of 1.5×, 1.0×, and disabled over the
-    // same replay window with the same five-minute scan interval. A 1.5×
-    // threshold may cause more turnover because one five-minute candle can
-    // move RVOL above or below the cutoff. Track symbols added and removed,
-    // valid setups that become trades, and trade performance.
-    //
-    // If valid setups frequently drop off for one scan and return on the
-    // next, test requiring two consecutive (make number configurable ie 3) failed scans before removing
-    // a symbol. Keep adding newly eligible symbols as soon as they qualify.
 
 */
 
@@ -98,6 +76,12 @@ impl ResearchV6BacktestStrategy {
         rx_view: watch::Receiver<Arc<EngineView>>,
     ) -> Self {
         let candle_config = CandleConfig::default();
+
+        let price_level_config = PriceLevelConfig {
+            timeframe: Timeframe::FIVE_MINUTES,
+            lookback_secs: 6 * 60 * 60, // 6 hours.
+            ..PriceLevelConfig::default()
+        };
 
         let me = Self {
             // General configuration.
@@ -135,7 +119,10 @@ impl ResearchV6BacktestStrategy {
             candle_history: CandleHistory::new(candle_config.history_retention),
 
             // Strategy settings
-            trade_cooldown_ms: TradeCooldown::new(2_000), // 2 seconds.
+            trade_cooldown_ms: TradeCooldown::new(2_000), 
+
+            // Price level state
+            price_level_detector: PriceLevelDetector::new(price_level_config),
         };
 
         me

@@ -17,6 +17,7 @@ use crate::{
         timeframe::Timeframe,
     },
     toolbox::TradeCooldown,
+    toolbox::price_levels::PriceLevelDetector,
 };
 
 pub struct ResearchV6BacktestStrategy {
@@ -104,4 +105,11 @@ pub struct ResearchV6BacktestStrategy {
 
     /// Symbols that passed the most recent scan.
     pub eligible_symbols: HashSet<String>,
+
+    // ============================================================
+    // PRICE LEVEL STATE
+    // ============================================================
+
+    /// Tracks detected support and resistance levels by symbol and timeframe.
+    pub price_level_detector: PriceLevelDetector,
 }

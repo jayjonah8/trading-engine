@@ -157,10 +157,6 @@ pub struct PriceLevelDetector {
 
 impl PriceLevelDetector {
 
-    // ====================================================
-    // NEW
-    // ====================================================
-
     pub fn new(config: PriceLevelConfig) -> Self {
         Self {
             config,
