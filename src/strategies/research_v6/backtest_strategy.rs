@@ -61,6 +61,24 @@ TODOS:
 KEEP IN MIND:
     - The asset scanner might be changing assets too quickly. See how the bot works before
       adding any changes though. Overall its working nicely. May different (lowering) rvol thresholds during backtesting. 
+    // ============================================================
+    // ASSET SCANNER V1 — BACKTEST NOTES
+    // ============================================================
+    //
+    // Keep V1 as-is while observing how eligibility changes affect entries.
+    // The five-minute refresh is a concern if symbols repeatedly drop off
+    // while valid range setups are forming. Continue managing open positions
+    // even when their symbols become ineligible for new entries.
+    //
+    // Compare minimum RVOL settings of 1.5×, 1.0×, and disabled over the
+    // same replay window with the same five-minute scan interval. A 1.5×
+    // threshold may cause more turnover because one five-minute candle can
+    // move RVOL above or below the cutoff. Track symbols added and removed,
+    // valid setups that become trades, and trade performance.
+    //
+    // If valid setups frequently drop off for one scan and return on the
+    // next, test requiring two consecutive (make number configurable) failed scans before removing
+    // a symbol. Keep adding newly eligible symbols as soon as they qualify.
 
 */
 
