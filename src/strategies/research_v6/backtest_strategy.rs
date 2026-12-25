@@ -53,13 +53,16 @@ use super::backtest_state::ResearchV6BacktestStrategy;
 
 TODOS:  
 
-    - Select valid ranges for eligible symbols using min_range_width_pct.
+    - Add the price level toolbox code to state / strategy.
+        - Select valid ranges for eligible symbols using min_range_width_pct.
+        - Select the best range based on "strength" and "volume" from the price level output. Create a function that does this.
 
     - Estimate trade duration from half of the mean-reversion round trip.
 
+    - Dont enter into a trades is the symbol for this strategy is already active, or the strategies max trades has been reached.
 
-KEEP IN MIND:
-    - The asset scanner might be changing assets too quickly. See how the bot works before
+
+    - (Do Later) The asset scanner might be changing assets too quickly. See how the bot works before
       adding any changes though. Overall its working nicely. May different (lowering) rvol thresholds during backtesting. 
     // ============================================================
     // ASSET SCANNER V1 — BACKTEST NOTES
@@ -77,7 +80,7 @@ KEEP IN MIND:
     // valid setups that become trades, and trade performance.
     //
     // If valid setups frequently drop off for one scan and return on the
-    // next, test requiring two consecutive (make number configurable) failed scans before removing
+    // next, test requiring two consecutive (make number configurable ie 3) failed scans before removing
     // a symbol. Keep adding newly eligible symbols as soon as they qualify.
 
 */
