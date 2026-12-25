@@ -49,8 +49,21 @@ use super::backtest_state::ResearchV6BacktestStrategy;
 // and exits locally. Evaluate the base strategy before adding BTC
 // vacuum handling.
 
-// TODO: Select valid ranges for eligible symbols using min_range_width_pct.
-// TODO: Estimate trade duration from half of the mean-reversion round trip.
+/*
+
+TODOS:  
+
+    - Select valid ranges for eligible symbols using min_range_width_pct.
+
+    - Estimate trade duration from half of the mean-reversion round trip.
+
+
+KEEP IN MIND:
+    - The asset scanner might be changing assets too quickly. See how the bot works before
+      adding any changes though. Overall its working nicely. May different (lowering) rvol thresholds during backtesting. 
+
+*/
+
 
 impl ResearchV6BacktestStrategy {
     pub fn new(
