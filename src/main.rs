@@ -140,32 +140,32 @@ async fn main() -> Result<()> {
         historical_data_provider: HistoricalDataProvider::Hyperliquid,
 
         // symbols from the backtest data
-        //symbols: known_hyperliquid_historical_symbols(),
+        symbols: known_hyperliquid_historical_symbols(),
 
         // Sorted by 24-hour USD volume, highest to lowest.
-        symbols: vec![
-            "BTC".to_string(),
-            "ETH".to_string(),
-            "ZEC".to_string(),
-            "HYPE".to_string(),
-            "SOL".to_string(),
-            "PUMP".to_string(),
-            "XRP".to_string(),
-            "STRK".to_string(),
-            "XMR".to_string(),
-            "NEAR".to_string(),
+        // symbols: vec![
+        //     "BTC".to_string(),
+        //     "ETH".to_string(),
+        //     "ZEC".to_string(),
+        //     "HYPE".to_string(),
+        //     "SOL".to_string(),
+        //     "PUMP".to_string(),
+        //     "XRP".to_string(),
+        //     "STRK".to_string(),
+        //     "XMR".to_string(),
+        //     "NEAR".to_string(),
 
-            "BCH".to_string(),
-            "PAXG".to_string(),
-            "CC".to_string(),
-            "WIF".to_string(),
-            "HBAR".to_string(),
-            "GRASS".to_string(),
-            "MET".to_string(),
-            "DOT".to_string(),
-            "DASH".to_string(),
-            "ASTER".to_string(),
-        ],
+        //     "BCH".to_string(),
+        //     "PAXG".to_string(),
+        //     "CC".to_string(),
+        //     "WIF".to_string(),
+        //     "HBAR".to_string(),
+        //     "GRASS".to_string(),
+        //     "MET".to_string(),
+        //     "DOT".to_string(),
+        //     "DASH".to_string(),
+        //     "ASTER".to_string(),
+        // ],
 
         // symbols: vec![
         //     "BTC".to_string(),
@@ -200,12 +200,12 @@ async fn main() -> Result<()> {
         // ============================================================
 
         // First 28 hours of October 2026 (crosses into second chunk).
-        // backtest_start: "2026-10-01T00:00:00Z".to_string(),
-        // backtest_end: "2026-10-02T04:00:00Z".to_string(),
+        backtest_start: "2026-10-01T00:00:00Z".to_string(),
+        backtest_end: "2026-10-02T04:00:00Z".to_string(),
 
         // First two days of October 2026.
-        backtest_start: "2026-10-01T00:00:00Z".to_string(),
-        backtest_end: "2026-10-03T00:00:00Z".to_string(),
+        // backtest_start: "2026-10-01T00:00:00Z".to_string(),
+        // backtest_end: "2026-10-03T00:00:00Z".to_string(),
 
         // Full month of October 2026 (31 days).
         // backtest_start: "2026-10-01T00:00:00Z".to_string(),
@@ -232,7 +232,7 @@ async fn main() -> Result<()> {
         backtest_min_trade_interval: Duration::from_millis(300), 
 
         // backtest_chunk_days: None,
-        backtest_chunk_days: Some(2),
+        backtest_chunk_days: Some(1),
 
         // ============================================================
         // RISK LIMITS

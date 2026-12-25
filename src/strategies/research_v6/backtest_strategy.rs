@@ -120,7 +120,7 @@ impl Strategy for ResearchV6BacktestStrategy {
                 if self.debug_mode {
                     print_log(
                         self.debug_mode,
-                        true,
+                        false,
                         format_args!(
                             "[RESEARCH V6 BACKTEST TRADE][{}] \
                              price=${:.4} | size={} | timestamp_ms={}",
@@ -137,7 +137,7 @@ impl Strategy for ResearchV6BacktestStrategy {
                 if self.debug_mode {
                     print_log(
                         self.debug_mode,
-                        true,
+                        false,
                         format_args!(
                             "[RESEARCH V6 BACKTEST QUOTE][{}] \
                              bid=${:.4} | ask=${:.4}",
