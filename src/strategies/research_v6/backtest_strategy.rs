@@ -52,7 +52,13 @@ use super::backtest_state::ResearchV6BacktestStrategy;
 Todos:
 
 - Create a function that fetches all the eligible assets that can be traded. 
-    - 
+    - Every configured time (ex. 5 minutes based off timestamps not system time or a timer)
+    Requirements:
+        - min_volume_usd
+        - min_rvol
+        - max_24h_move_pct
+        - min_24h_move_pct
+        - min_range_width_pct
 
 */
 
@@ -70,14 +76,15 @@ impl ResearchV6BacktestStrategy {
             debug_mode: true,
 
             // Trade sizing and limits.
-            max_strategy_capital_usd: 5000.0,
+            max_strategy_capital_usd: 10_000.0,
             trade_amount_usd: 500.0,
-            max_trades_allowed: 10,
+            max_trades_allowed: 50,
 
             // Market filters.
-            min_volume_usd: 1_000_000.0,
-            min_rvol: 1.5,
-            max_24h_move_pct: 15.0,
+            min_volume_usd: Some(1_000_000.0),
+            min_rvol: Some(1.5),
+            min_24h_move_pct: None,
+            max_24h_move_pct: None,
             min_range_width_pct: 1.0,
 
             // Engine communication.

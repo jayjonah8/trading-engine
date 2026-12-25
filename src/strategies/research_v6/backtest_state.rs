@@ -26,16 +26,19 @@ pub struct ResearchV6BacktestStrategy {
     /// Maximum number of trades the backtest strategy allows.
     pub max_trades_allowed: usize,
 
-    /// Minimum trading volume in USD for a symbol to qualify during replay.
-    pub min_volume_usd: f64,
+    /// Minimum trading volume in USD during replay. `None` disables this filter.
+    pub min_volume_usd: Option<f64>,
 
-    /// Minimum relative volume ratio required for a symbol to qualify during replay.
-    pub min_rvol: f64,
+    /// Minimum relative volume ratio during replay. `None` disables this filter.
+    pub min_rvol: Option<f64>,
 
-    /// Maximum absolute 24-hour price move in percentage points (5.0 means 5%).
-    pub max_24h_move_pct: f64,
+    /// Minimum absolute 24-hour price move in percent. `None` disables the lower bound.
+    pub min_24h_move_pct: Option<f64>,
 
-    /// Minimum trading range width in percentage points (1.0 means 1%).
+    /// Maximum absolute 24-hour price move in percent. `None` disables the upper bound.
+    pub max_24h_move_pct: Option<f64>,
+
+    /// Minimum trading range width in percent (1.0 means 1%).
     pub min_range_width_pct: f64,
 
     /// Sends backtest strategy events to the engine.

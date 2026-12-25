@@ -66,9 +66,10 @@ impl ResearchV6Strategy {
             max_trades_allowed: 10,
 
             // Market filters.
-            min_volume_usd: 1_000_000.0,
-            min_rvol: 1.5,
-            max_24h_move_pct: 15.0,
+            min_volume_usd: Some(1_000_000.0),
+            min_rvol: Some(1.5),
+            min_24h_move_pct: None,
+            max_24h_move_pct: None,
             min_range_width_pct: 1.0,
 
             // Engine communication.
