@@ -42,8 +42,8 @@ use super::hyperliquid::{
 // TEST CONFIGURATION
 // ====================================================
 
-const TEST_SYMBOL: &str = "VVV";
-// const TEST_SYMBOL: &str = "HYPE";
+// const TEST_SYMBOL: &str = "VVV";
+const TEST_SYMBOL: &str = "WLD";
 
 const TEST_TIMEFRAME: Timeframe = Timeframe::FIVE_MINUTES;
 

@@ -129,18 +129,18 @@ async fn main() -> Result<()> {
         // EXECUTION / MARKET DATA
         // ============================================================
 
-        execution_mode: ExecutionMode::Simulation,
+        execution_mode: ExecutionMode::Backtest,
 
-        execution_venue: Venue::Alpaca,
+        execution_venue: Venue::Hyperliquid,
 
         // Live market data is intentionally independent from execution.
-        live_market_data_provider: LiveMarketDataProvider::Alpaca,
+        live_market_data_provider: LiveMarketDataProvider::Hyperliquid,
 
         // Used only when execution_mode = ExecutionMode::Backtest.
-        historical_data_provider: HistoricalDataProvider::Alpaca,
+        historical_data_provider: HistoricalDataProvider::Hyperliquid,
 
         // symbols from the backtest data
-        // symbols: known_hyperliquid_historical_symbols(),
+        symbols: known_hyperliquid_historical_symbols(),
 
         // symbols: vec![
         //     "BTC".to_string(),
@@ -154,11 +154,11 @@ async fn main() -> Result<()> {
         //
         // execution_venue: Venue::Alpaca,
         //
-        symbols: vec![
-            "AAPL".to_string(),
-            // "MSFT".to_string(),
-            // "NVDA".to_string(),
-        ],
+        // symbols: vec![
+        //     "AAPL".to_string(),
+        //     // "MSFT".to_string(),
+        //     // "NVDA".to_string(),
+        // ],
 
         // symbols: vec![
         //     "FAKEA".to_string(),
@@ -1271,7 +1271,8 @@ async fn main() -> Result<()> {
         // StrategyKind::ResearchV2,
         // StrategyKind:: ResearchV3,
         // StrategyKind::ResearchV4
-        StrategyKind::ResearchV5
+        // StrategyKind::ResearchV5
+        StrategyKind::ResearchV6
         // StrategyKind::Base,
         // StrategyKind::Indicator,
         // StrategyKind::MeanReversion,

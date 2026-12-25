@@ -11,6 +11,7 @@ mod research_v2;
 mod research_v3;
 mod research_v4;
 mod research_v5;
+mod research_v6;
 
 pub use base::BaseStrategy;
 pub use limit_order::LimitOrderStrategy;
@@ -41,6 +42,7 @@ pub enum StrategyKind {
     ResearchV3,
     ResearchV4,
     ResearchV5,
+    ResearchV6,
     MarketOrder,
     LimitOrder,
     LimitOrderAdvanced,
@@ -121,6 +123,13 @@ pub fn make_strategy(
 
         StrategyKind::ResearchV5 => {
             research_v5::make_research_v5(
+                tx_engine,
+                rx_view,
+            )
+        }
+
+        StrategyKind::ResearchV6 => {
+            research_v6::make_research_v6(
                 tx_engine,
                 rx_view,
             )
@@ -217,6 +226,13 @@ pub fn make_backtest_strategy(
 
         StrategyKind::ResearchV5 => {
             research_v5::make_research_v5_backtest(
+                tx_engine,
+                rx_view,
+            )
+        }
+
+        StrategyKind::ResearchV6 => {
+            research_v6::make_research_v6_backtest(
                 tx_engine,
                 rx_view,
             )
