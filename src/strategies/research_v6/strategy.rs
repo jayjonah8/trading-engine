@@ -1,6 +1,9 @@
 #![allow(dead_code)]
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
@@ -82,6 +85,8 @@ impl ResearchV6Strategy {
             next_asset_scan_at_ms: None,
             rvol_timeframe: Timeframe::FIVE_MINUTES,
             rvol_period: 20,
+            asset_scan_failures_before_removal: 2,
+            asset_scan_failed_streaks: HashMap::new(),
             observed_symbols: HashSet::new(),
             eligible_symbols: HashSet::new(),
 

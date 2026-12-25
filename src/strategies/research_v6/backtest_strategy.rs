@@ -1,6 +1,9 @@
 #![allow(dead_code)]
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
@@ -56,10 +59,12 @@ TODOS:
     - Add the price level toolbox code to state / strategy.
         - Select valid ranges for eligible symbols using min_range_width_pct.
         - Select the best range based on "strength" and "volume" from the price level output. Create a function that does this.
+        - Make sure the current price is inside the range or slight outside since it still my be and good mean reversion trade.
 
     - Estimate trade duration from half of the mean-reversion round trip.
 
     - Dont enter into a trades is the symbol for this strategy is already active, or the strategies max trades has been reached.
+        - Add a cooldown do the strategy do not send a buch of trade to quick. Can make the cooldown a toolbox feature if you dont have it already.
 
 
     - (Do Later) The asset scanner might be changing assets too quickly. See how the bot works before
@@ -116,6 +121,8 @@ impl ResearchV6BacktestStrategy {
             next_asset_scan_at_ms: None,
             rvol_timeframe: Timeframe::FIVE_MINUTES,
             rvol_period: 20,
+            asset_scan_failures_before_removal: 2,
+            asset_scan_failed_streaks: HashMap::new(),
             observed_symbols: HashSet::new(),
             eligible_symbols: HashSet::new(),
 

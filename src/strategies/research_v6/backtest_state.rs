@@ -1,6 +1,9 @@
 #![allow(dead_code)]
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use tokio::sync::{mpsc::UnboundedSender, watch};
 
@@ -82,6 +85,13 @@ pub struct ResearchV6BacktestStrategy {
 
     /// Next replay-time boundary to scan.
     pub next_asset_scan_at_ms: Option<i64>,
+
+    /// Consecutive failed scans required to remove an eligible symbol.
+    /// Set to 3 to allow two failures and remove the symbol on the third.
+    pub asset_scan_failures_before_removal: usize,
+
+    /// Failure streaks for symbols still eligible during the grace period.
+    pub asset_scan_failed_streaks: HashMap<String, usize>,
 
     /// Symbols observed in completed replay candles.
     pub observed_symbols: HashSet<String>,

@@ -12,10 +12,14 @@
 // Both ages are measured against the scheduled scan timestamp.
 //
 // Each indicator determines whether it has enough candle history
-// to calculate a value. The scan returns the eligible symbols and
-// the first rejection reason for each excluded symbol.
+// to calculate a value. The scan returns the symbols that passed
+// and the first rejection reason for each symbol that failed.
+//
+// After each scan, update_eligible_symbols adds passing symbols
+// immediately and removes eligible symbols after the configured
+// number of consecutive failures. A passing scan resets the streak.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::{
     core::events::Bar,
@@ -71,8 +75,57 @@ pub enum ScanRejection {
 #[derive(Debug)]
 pub struct AssetScanResult {
     pub as_of_ms: i64,
+
+    /// Symbols that passed this scan.
     pub eligible_symbols: HashSet<String>,
+
+    /// First rejection reason for each symbol that failed this scan.
     pub rejected_symbols: BTreeMap<String, ScanRejection>,
+}
+
+impl AssetScanResult {
+    /// Applies this scan to the strategy's eligible symbol set.
+    ///
+    /// Passing symbols qualify immediately and reset any failure streak.
+    /// Previously eligible symbols stay eligible until they reach the
+    /// configured number of consecutive failed scans.
+    pub fn update_eligible_symbols(
+        &self,
+        eligible_symbols: &mut HashSet<String>,
+        failed_scan_streaks: &mut HashMap<String, usize>,
+        failures_before_removal: usize,
+    ) {
+        // Zero and one both remove a symbol on its first failed scan.
+        let failure_limit = failures_before_removal.max(1);
+
+        eligible_symbols.retain(|symbol| {
+            // A passing scan ends the failure streak.
+            if self.eligible_symbols.contains(symbol) {
+                failed_scan_streaks.remove(symbol);
+                return true;
+            }
+
+            // Remove symbols that have left the candidate universe.
+            if !self.rejected_symbols.contains_key(symbol) {
+                failed_scan_streaks.remove(symbol);
+                return false;
+            }
+
+            // Count consecutive failures for an already eligible symbol.
+            let streak = failed_scan_streaks.entry(symbol.clone()).or_default();
+            *streak += 1;
+
+            if *streak >= failure_limit {
+                failed_scan_streaks.remove(symbol);
+                return false;
+            }
+
+            true
+        });
+
+        // Add newly qualifying symbols on their first passing scan.
+        eligible_symbols.extend(self.eligible_symbols.iter().cloned());
+    }
 }
 
 /// Scans candidates using completed candles available through `as_of_ms`.
@@ -106,7 +159,7 @@ pub fn scan_eligible_assets(
             .then(|| completed_bars_through(candle_history, symbol, rvol_timeframe, as_of_ms));
         let rvol_bars = rvol_history.as_deref().unwrap_or(&minute_bars);
 
-        // Save the eligible symbol or its first rejection reason.
+        // Save the passing symbol or its first rejection reason.
         match check_eligibility(
             &minute_bars,
             rvol_bars,
@@ -220,15 +273,12 @@ fn check_eligibility(
 }
 
 
-
-
-
 // // ============================================================
 // // ASSET SCAN DESCRIPTION
 // // ============================================================
 // //
 // // Shared eligibility scanner for live trading and backtesting.
-// // Uses consecutive one-minute candles for 24-hour USD volume and
+// // Uses completed one-minute candles for 24-hour USD volume and
 // // absolute price change. The strategy supplies the RVOL timeframe
 // // and lookback.
 // //
@@ -236,10 +286,11 @@ fn check_eligibility(
 // // The latest RVOL candle can be up to one configured bar old.
 // // Both ages are measured against the scheduled scan timestamp.
 // //
-// // Each filter is optional. The scan returns the eligible symbols
-// // and the first rejection reason for each excluded symbol.
+// // Each indicator determines whether it has enough candle history
+// // to calculate a value. The scan returns the eligible symbols and
+// // the first rejection reason for each excluded symbol.
 
-// use std::collections::{BTreeMap, HashSet};
+// use std::collections::{BTreeMap, HashMap, HashSet};
 
 // use crate::{
 //     core::events::Bar,
@@ -267,10 +318,6 @@ fn check_eligibility(
 //     /// No completed one-minute candle is within the allowed age.
 //     MissingCandleAtBoundary,
 
-//     /// The consecutive one-minute window is incomplete.
-//     /// Volume needs 1,440 candles, and price change needs 1,441.
-//     Incomplete24hHistory,
-
 //     /// The volume indicator returned no value or a non-finite total.
 //     Unavailable24hVolume,
 
@@ -280,8 +327,7 @@ fn check_eligibility(
 //     /// No completed RVOL candle is within one bar of the scan timestamp.
 //     MissingRvolCandleAtBoundary,
 
-//     /// The RVOL lookback is invalid, the consecutive baseline is incomplete,
-//     /// or the indicator returned no finite value.
+//     /// The RVOL lookback is zero or the indicator returned no finite value.
 //     UnavailableRvol,
 
 //     /// The relative volume ratio is below the configured minimum.
@@ -305,8 +351,8 @@ fn check_eligibility(
 // }
 
 // /// Scans candidates using completed candles available through `as_of_ms`.
-// /// `rvol_period` counts prior candles. For example, 20 five-minute candles
-// /// form a 100-minute baseline for the latest usable five-minute candle.
+// /// `rvol_period` counts prior candles. With gaps, 20 five-minute candles
+// /// can span more than 100 minutes.
 // pub fn scan_eligible_assets(
 //     candle_history: &CandleHistory,
 //     candidate_symbols: &HashSet<String>,
@@ -375,7 +421,7 @@ fn check_eligibility(
 //         .unwrap_or_default()
 // }
 
-// /// Checks one symbol against the scan timestamp and each enabled filter.
+// /// Checks candle freshness and each enabled filter for one symbol.
 // /// Returns the first reason the symbol fails a check.
 // fn check_eligibility(
 //     minute_bars: &[Bar],
@@ -394,21 +440,6 @@ fn check_eligibility(
 //         .map(|bar| bar.end.timestamp_millis())
 //         .filter(|&end_ms| (as_of_ms - MAX_ONE_MINUTE_CANDLE_AGE_MS..=as_of_ms).contains(&end_ms))
 //         .ok_or(MissingCandleAtBoundary)?;
-
-//     // Price change needs an extra candle for the close at the start of the window.
-//     let needs_24h_move = filters.min_24h_move_pct.is_some() || filters.max_24h_move_pct.is_some();
-//     let required_24h_bars = if needs_24h_move {
-//         MINUTES_PER_DAY + 1
-//     } else {
-//         MINUTES_PER_DAY
-//     };
-
-//     // Require consecutive one-minute candles for enabled 24-hour filters.
-//     if (needs_24h_move || filters.min_volume_usd.is_some())
-//         && !has_contiguous_tail(minute_bars, required_24h_bars, MINUTE_MS)
-//     {
-//         return Err(Incomplete24hHistory);
-//     }
 
 //     // Apply the minimum 24-hour USD volume when configured.
 //     if let Some(min_volume_usd) = filters.min_volume_usd {
@@ -430,11 +461,8 @@ fn check_eligibility(
 //             .filter(|&end_ms| (as_of_ms - rvol_bar_interval_ms..=as_of_ms).contains(&end_ms))
 //             .ok_or(MissingRvolCandleAtBoundary)?;
 
-//         // Require the latest candle and its prior baseline candles to be consecutive.
-//         let required_rvol_bars = rvol_period.checked_add(1).ok_or(UnavailableRvol)?;
-//         if rvol_period == 0
-//             || !has_contiguous_tail(rvol_bars, required_rvol_bars, rvol_bar_interval_ms)
-//         {
+//         // Require a positive lookback. The indicator checks available history.
+//         if rvol_period == 0 {
 //             return Err(UnavailableRvol);
 //         }
 
@@ -447,8 +475,8 @@ fn check_eligibility(
 //         }
 //     }
 
-//     // Apply both 24-hour bounds to the magnitude of the price move.
-//     if needs_24h_move {
+//     // Apply any configured 24-hour bounds to the magnitude of the price move.
+//     if filters.min_24h_move_pct.is_some() || filters.max_24h_move_pct.is_some() {
 //         let move_pct = price_pct_change(minute_bars, MINUTES_PER_DAY, minute_as_of_ms)
 //             .filter(|value| value.is_finite())
 //             .ok_or(Unavailable24hMove)?
@@ -466,13 +494,8 @@ fn check_eligibility(
 //     Ok(())
 // }
 
-// /// Checks that the latest `count` candles exist and close one bar interval apart.
-// fn has_contiguous_tail(bars: &[Bar], count: usize, bar_interval_ms: i64) -> bool {
-//     bars.len() >= count
-//         && bars[bars.len() - count..].windows(2).all(|pair| {
-//             pair[1].end.timestamp_millis() - pair[0].end.timestamp_millis() == bar_interval_ms
-//         })
-// }
+
+
 
 
 
