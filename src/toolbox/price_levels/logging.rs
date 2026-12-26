@@ -83,7 +83,7 @@ pub fn log_price_levels_detailed(
         {
             print_log(
                 debug_mode,
-                true,
+                false,
                 format_args!(
                     "[{} PRICE LEVELS][{}] Level=${:.8} | Zone=${:.8}-${:.8} | \
                      Strength={:.2} | Touches={} | Reversal={:.3}% | Relative Volume={:.2}",
@@ -113,7 +113,7 @@ pub fn log_price_levels_detailed(
 
         print_log(
             debug_mode,
-            true,
+            false,
             format_args!(
                 "[{} PRICE LEVELS][{}] Nearest {}: {}",
                 strategy_name, snapshot.symbol, label, details,

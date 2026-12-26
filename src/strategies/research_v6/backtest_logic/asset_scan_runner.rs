@@ -9,6 +9,25 @@ use super::super::{
     shared_logic::asset_scan::{scan_eligible_assets, AssetFilters},
 };
 
+
+// ============================================================
+// ASSET SCAN RUNNER
+// ============================================================
+//
+// Checks the asset scan schedule on one-minute candle closes.
+// When a candle closes after the scheduled boundary, the scan runs
+// using that boundary as its data cutoff.
+//
+// Applies the configured eligibility filters to observed symbols.
+// Passing symbols qualify immediately. Previously eligible symbols
+// are removed after the configured number of consecutive failures.
+//
+// Eligibility updates run independently of debug mode. Debug logs
+// show scan results, rejection reasons, and whether failed symbols
+// remain eligible during the grace period. They also show a summary
+// or detailed price-level breakdown for the final eligible set.
+
+
 impl ResearchV6BacktestStrategy {
     /// Runs a pending asset eligibility scan after replay passes its candle boundary.
     ///
@@ -70,7 +89,7 @@ impl ResearchV6BacktestStrategy {
 
             print_log(
                 self.debug_mode,
-                false,
+                true,
                 format_args!(
                     "[RESEARCH V6 BACKTEST ASSET SCAN] \
                      timestamp_ms={} | candidates={} | eligible={} | failed_this_scan={} | symbols=[{}]",
@@ -99,6 +118,7 @@ impl ResearchV6BacktestStrategy {
 
             // Log price levels for the symbols eligible after the grace period.
             let log_detailed_price_levels = true;
+
             self.log_eligible_price_levels(result.as_of_ms, log_detailed_price_levels);
         }
     }

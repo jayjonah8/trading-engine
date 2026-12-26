@@ -212,13 +212,31 @@ impl Strategy for ResearchV6BacktestStrategy {
                 let close_timestamp_ms = bar.end.timestamp_millis();
                 let close_price = bar.close;
 
-                // Run the pending scan before adding data from this later timestamp.
-                self.maybe_scan_assets(close_timestamp_ms);
+                // One-minute candles check the asset scan and range refresh schedules.
+                // Each runner uses its configured interval to decide whether it is due.
+                if timeframe == Timeframe::ONE_MINUTE {
+                    // Run the earlier scheduled boundary first. If the timestamps match,
+                    // run the asset scan first so range refresh uses the updated eligibility list.
+                    let range_refresh_first = self
+                        .next_range_refresh_at_ms
+                        .zip(self.next_asset_scan_at_ms)
+                        .is_some_and(|(range_at_ms, asset_at_ms)| range_at_ms < asset_at_ms);
 
-                // Add this symbol to the candidate universe for subsequent asset scans.
+                    if range_refresh_first {
+                        self.maybe_refresh_ranges(close_timestamp_ms);
+                        self.maybe_scan_assets(close_timestamp_ms);
+                    } else {
+                        self.maybe_scan_assets(close_timestamp_ms);
+                        self.maybe_refresh_ranges(close_timestamp_ms);
+                    }
+                }
+
+                // Add this symbol to the candidate universe for future asset scans.
                 // The set keeps one entry per symbol across repeated candle events.
                 self.observed_symbols.insert(ev.symbol.clone());
 
+                // Store candle after the schedule checks so a later candle can't become
+                // part of an earlier scan or range refresh.
                 self.candle_history.push(bar);
 
                 if self.debug_mode {
@@ -227,7 +245,7 @@ impl Strategy for ResearchV6BacktestStrategy {
                         false,
                         format_args!(
                             "[RESEARCH V6 BACKTEST CANDLE][{}][{}s] \
-                             close=${:.4} | timestamp_ms={} | stored={}",
+                            close=${:.4} | timestamp_ms={} | stored={}",
                             ev.symbol,
                             timeframe.as_secs(),
                             close_price,

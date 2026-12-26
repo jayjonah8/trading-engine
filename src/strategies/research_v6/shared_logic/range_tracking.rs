@@ -1,5 +1,8 @@
 use crate::toolbox::price_levels::{PriceLevel, PriceLevels};
 
+use std::collections::{HashMap, HashSet};
+use std::convert::TryFrom;
+
 // ============================================================
 // RANGE TRACKING DESCRIPTION
 // ============================================================
@@ -31,4 +34,57 @@ pub struct TrackedRange {
 
     /// Scheduled scan timestamp of the last qualifying range refresh.
     pub last_validated_at_ms: i64,
+}
+
+/// Returns the pending range refresh boundary once a later candle closes.
+/// Use intervals in whole minutes with the one-minute candle clock.
+/// A zero interval disables range refreshes.
+pub fn take_due_range_refresh(
+    next_refresh_at_ms: &mut Option<i64>,
+    interval_secs: u64,
+    candle_end_ms: i64,
+) -> Option<i64> {
+    let interval_ms = i64::try_from(interval_secs.checked_mul(1_000)?).ok()?;
+    if interval_ms == 0 {
+        return None;
+    }
+
+    // Align to the current boundary or the next one.
+    let remainder_ms = candle_end_ms.rem_euclid(interval_ms);
+    let boundary_ms =
+        candle_end_ms.checked_add((interval_ms - remainder_ms).rem_euclid(interval_ms))?;
+
+    let refresh_at_ms = *next_refresh_at_ms.get_or_insert(boundary_ms);
+
+    // Wait for a later candle so events at the boundary can reach history.
+    if candle_end_ms <= refresh_at_ms {
+        return None;
+    }
+
+    // Resume at an aligned boundary if candle events jumped ahead.
+    *next_refresh_at_ms = Some(boundary_ms);
+    Some(refresh_at_ms)
+}
+
+/// Lists eligible symbols and symbols with unexpired tracked ranges.
+/// Each symbol appears once, in alphabetical order.
+pub fn range_refresh_candidates<'a>(
+    eligible_symbols: &'a HashSet<String>,
+    tracked_ranges: &'a HashMap<String, TrackedRange>,
+    range_expiry_secs: u64,
+    refresh_at_ms: i64,
+) -> Vec<&'a str> {
+    let expiry_ms = i128::from(range_expiry_secs) * 1_000;
+    let mut symbols: Vec<&str> = eligible_symbols.iter().map(String::as_str).collect();
+
+    for (symbol, range) in tracked_ranges {
+        let age_ms = i128::from(refresh_at_ms) - i128::from(range.last_validated_at_ms);
+
+        if !eligible_symbols.contains(symbol) && (0..expiry_ms).contains(&age_ms) {
+            symbols.push(symbol.as_str());
+        }
+    }
+
+    symbols.sort_unstable();
+    symbols
 }

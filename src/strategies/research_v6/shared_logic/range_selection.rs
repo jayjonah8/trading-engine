@@ -1,3 +1,7 @@
+#![allow(dead_code)]
+
+use crate::toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels};
+
 // ============================================================
 // RANGE SELECTION DESCRIPTION
 // ============================================================
@@ -31,7 +35,6 @@
 // The strategy checks current price separately at trade entry.
 
 
-use crate::toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels};
 
 // Each extra 1.0× of relative volume adds five strength points.
 const RVOL_STRENGTH_POINTS_PER_X: f64 = 5.0;
