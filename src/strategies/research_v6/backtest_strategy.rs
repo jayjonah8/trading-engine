@@ -59,8 +59,13 @@ use super::backtest_state::ResearchV6BacktestStrategy;
 TODOS:  
 
     - Add the price level toolbox code to state / strategy.
-        - Select valid ranges for eligible symbols using min_range_width_pct.
         - Select the best range based on "strength" and "volume" from the price level output. Create a function that does this.
+            - Maybe create this as a helper inside the actual toolbox.
+            - All may a helper to get the widest possible range  which I can use for high ATR assets.
+        
+        - Select valid range for eligible symbols using min_range_width_pct.
+        - Add Optional min_price_level_strength, min_price_level_volume, min_price_level_touches. 
+
         - Make sure the current price is inside the range or slight outside since it still my be and good mean reversion trade.
 
     - Estimate trade duration from half of the mean-reversion round trip.
