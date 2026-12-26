@@ -6,8 +6,8 @@
 // Filters out pairs below the minimum width before ranking them.
 //
 // Each boundary's score combines its raw strength and relative volume.
-// The weaker boundary determines the pair's score. If two scores tie,
-// the wider range wins.
+// The range score is the sum of both boundary scores. If two ranges
+// have the same score, the wider range wins.
 //
 // Current price is evaluated separately by the strategy at trade entry.
 
@@ -72,8 +72,9 @@ pub fn select_best_range(
                 continue;
             };
 
-            // Rank the pair by its weaker boundary.
-            let score = support_score.min(resistance_score);
+            // Rank qualifying pairs by the sum of their support and resistance scores.
+            let score = support_score + resistance_score;
+
             if best.as_ref().is_none_or(|previous| {
                 score > previous.score || (score == previous.score && width_pct > previous.width_pct)
             }) {
