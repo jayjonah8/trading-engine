@@ -1,17 +1,26 @@
-// ============================================================
-// RANGE SELECTION TESTS
-// ============================================================
-//
-// Prints the input levels grouped by type, followed by the
-// selected range and its boundaries. Both tests use the same
-// fixture with different minimum range widths.
-
 use crate::{
     market::timeframe::Timeframe,
     toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels},
 };
 
 use super::super::range_selection::select_best_range;
+
+
+// ============================================================
+// RANGE SELECTION TESTS
+// ============================================================
+//
+// Prints input levels by type, then the selected range and its boundaries.
+// Both tests use the same levels with different minimum range widths.
+//
+// Example with $32.9287 support and a 2.00% minimum width:
+//   $33.52 resistance -> 1.80% wide -> rejected despite the highest level score.
+//   $33.70 resistance -> 2.34% wide -> qualifies with a level score of 71.00.
+//   $34.00 resistance -> 3.25% wide -> wins with a level score of 75.00.
+//
+// Width is checked first. Among qualifying pairs, the range score is
+// the lower of its support and resistance scores.
+
 
 const TEST_SYMBOL: &str = "VVV";
 const SEPARATOR: &str = "====================================================";
@@ -116,8 +125,8 @@ fn print_range_selection(min_width_pct: f64) {
 
     println!();
     println!();
+    
     print_heading("CHOSEN RANGE SELECTION RESULT");
-
     let Some(selected) = select_best_range(&snapshot, min_width_pct) else {
         println!("No qualifying range | minimum width={min_width_pct:.2}%");
         return;
