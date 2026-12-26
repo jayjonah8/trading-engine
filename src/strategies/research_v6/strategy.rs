@@ -110,6 +110,13 @@ impl ResearchV6Strategy {
 
             // Price level state
             price_level_detector: PriceLevelDetector::new(price_level_config),
+
+            // Range selection and refresh settings.
+            min_price_level_strength: None,
+            min_price_level_relative_volume: None,
+            min_price_level_touches: None,
+            range_refresh_interval_secs: 5 * 60, 
+            range_expiry_secs: 30 * 60, // 30 minutes since the last qualifying refresh.
         };
 
         me

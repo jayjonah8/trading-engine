@@ -112,4 +112,26 @@ pub struct ResearchV6Strategy {
 
     /// Tracks detected support and resistance levels by symbol and timeframe.
     pub price_level_detector: PriceLevelDetector,
+
+    // ============================================================
+    // RANGE SELECTION AND REFRESH SETTINGS
+    // ============================================================
+
+    /// Minimum strength required for each range boundary.
+    /// `None` disables this filter.
+    pub min_price_level_strength: Option<f64>,
+
+    /// Minimum relative volume required for each range boundary.
+    /// `Some(1.5)` requires 1.5× relative volume. `None` disables this filter.
+    pub min_price_level_relative_volume: Option<f64>,
+
+    /// Minimum number of touches required for each range boundary.
+    /// `None` disables this filter.
+    pub min_price_level_touches: Option<usize>,
+
+    /// Seconds between attempts to find or update trading ranges.
+    pub range_refresh_interval_secs: u64,
+
+    /// Maximum age of a tracked range since its last qualifying refresh.
+    pub range_expiry_secs: u64,
 }

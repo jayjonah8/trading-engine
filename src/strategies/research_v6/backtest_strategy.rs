@@ -58,17 +58,21 @@ use super::backtest_state::ResearchV6BacktestStrategy;
 
 TODOS:  
 
-    - Add Optional min_price_level_strength, min_price_level_volume, min_price_level_touches. 
+    - Use your range selection code to start tracking ranges per symbol.
+    - Add Optional min_price_level_strength, min_price_level_volume, min_price_level_touches to state. 
+      Consider only saving the selection range for an asset if the above settings are checked first.  
 
-    - Start creating the lifecycle for the tracking of the eligible price levels that pass.
+    - Start creating the lifecycle for the tracking of the eligible ranges for assets.
         - How long should they last (30min, 1hr ??)
         - How or should they be updated per assets and at what interval.
+
 
     - Create the risk logic for entering into a trade.
         - Risk reward ratio
         - Stop loss
         - Take profit
         - Trade duration
+        - Create the trailing stop lose to properly propect capital. 
 
     - Make sure the current price is inside the range or slight outside since it still my be and good mean reversion trade.
 
@@ -134,6 +138,13 @@ impl ResearchV6BacktestStrategy {
 
             // Price level state
             price_level_detector: PriceLevelDetector::new(price_level_config),
+
+            // Range selection and refresh settings.
+            min_price_level_strength: None,
+            min_price_level_relative_volume: None,
+            min_price_level_touches: None,
+            range_refresh_interval_secs: 5 * 60, 
+            range_expiry_secs: 30 * 60, // 30 minutes since the last qualifying refresh.
         };
 
         me
