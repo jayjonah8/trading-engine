@@ -3,18 +3,65 @@
 // ============================================================
 //
 // Selects one support/resistance range from a price-level snapshot.
-// Filters out pairs below the minimum width before ranking them.
+// Each boundary must meet the enabled minimums for strength,
+// relative volume, and touches. The pair must then meet the
+// minimum range width.
 //
-// Each boundary's score combines its raw strength and relative volume.
-// The range score is the sum of both boundary scores. If two ranges
-// have the same score, the wider range wins.
+// Each level scores raw strength plus weighted relative volume.
+// The range score is the sum of both boundary scores. If scores
+// tie, the wider range wins.
 //
-// Current price is evaluated separately by the strategy at trade entry.
+// The full snapshot remains available for range tracking.
+// Current price is evaluated separately at trade entry.
 
-use crate::toolbox::price_levels::{PriceLevel, PriceLevels, PriceLevelType};
+// ============================================================
+// ORDER OF EVENTS
+// ============================================================
+//
+// 1. Filter individual levels by the enabled minimums for strength,
+//    relative volume, and touches.
+// 2. Form support/resistance pairs from the remaining levels.
+// 3. Discard pairs that fall below the minimum range width.
+// 4. Score each qualifying pair by adding its two boundary scores.
+//    Each boundary scores raw strength + 5 × relative volume.
+// 5. Return the highest-scoring pair. If scores tie, pick the wider
+//    range. Return None if no pair qualifies.
+//
+// The full price-level snapshot remains available for range tracking.
+// The strategy checks current price separately at trade entry.
+
+
+use crate::toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels};
 
 // Each extra 1.0× of relative volume adds five strength points.
 const RVOL_STRENGTH_POINTS_PER_X: f64 = 5.0;
+
+/// Optional minimums that each range boundary must meet.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PriceLevelFilters {
+    /// Minimum raw strength. `None` disables this filter.
+    pub min_strength: Option<f64>,
+
+    /// Minimum relative volume ratio. `None` disables this filter.
+    pub min_relative_volume: Option<f64>,
+
+    /// Minimum number of touches. `None` disables this filter.
+    pub min_touches: Option<usize>,
+}
+
+impl PriceLevelFilters {
+    /// Returns true when the level meets every enabled minimum.
+    fn accepts(&self, level: &PriceLevel) -> bool {
+        self.min_strength
+            .is_none_or(|minimum| level.strength >= minimum)
+            && self
+                .min_relative_volume
+                .is_none_or(|minimum| level.relative_volume >= minimum)
+            && self
+                .min_touches
+                .is_none_or(|minimum| level.touches >= minimum)
+    }
+}
 
 /// A selected range and the values used to rank it.
 #[derive(Debug)]
@@ -26,24 +73,37 @@ pub struct SelectedRange<'a> {
 }
 
 /// Returns the highest-scoring pair that meets the minimum width.
-/// Width is measured between representative prices as a percentage of support.
-/// A combined support/resistance level can serve on either side of a pair.
 pub fn select_best_range(
     snapshot: &PriceLevels,
     min_range_width_pct: f64,
+) -> Option<SelectedRange<'_>> {
+    select_best_range_with_filters(snapshot, min_range_width_pct, PriceLevelFilters::default())
+}
+
+/// Returns the highest-scoring pair that meets the level and width minimums.
+///
+/// Width is measured between representative prices as a percentage of support.
+/// A combined support/resistance level can serve on either side of a pair.
+pub fn select_best_range_with_filters(
+    snapshot: &PriceLevels,
+    min_range_width_pct: f64,
+    filters: PriceLevelFilters,
 ) -> Option<SelectedRange<'_>> {
     if !min_range_width_pct.is_finite() || min_range_width_pct < 0.0 {
         return None;
     }
 
-    let supports = snapshot.levels.iter().filter(|level| {
+    // Apply the level minimums before forming support/resistance pairs.
+    let qualifying_levels = snapshot.levels.iter().filter(|level| filters.accepts(level));
+
+    let supports = qualifying_levels.clone().filter(|level| {
         matches!(
             level.level_type,
             PriceLevelType::Support | PriceLevelType::SupportResistance
         )
     });
 
-    let resistances = snapshot.levels.iter().filter(|level| {
+    let resistances = qualifying_levels.filter(|level| {
         matches!(
             level.level_type,
             PriceLevelType::Resistance | PriceLevelType::SupportResistance
@@ -72,7 +132,7 @@ pub fn select_best_range(
                 continue;
             };
 
-            // Rank qualifying pairs by the sum of their support and resistance scores.
+            // Rank qualifying pairs by the sum of both boundary scores.
             let score = support_score + resistance_score;
 
             if best.as_ref().is_none_or(|previous| {
@@ -106,3 +166,8 @@ fn level_score(level: &PriceLevel) -> Option<f64> {
     let score = level.strength + level.relative_volume * RVOL_STRENGTH_POINTS_PER_X;
     score.is_finite().then_some(score)
 }
+
+
+
+
+

@@ -1,26 +1,25 @@
-use crate::{
-    market::timeframe::Timeframe,
-    toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels},
-};
-
-use super::super::range_selection::select_best_range;
-
-
 // ============================================================
 // RANGE SELECTION TESTS
 // ============================================================
 //
 // Prints input levels by type, then the selected range and its boundaries.
-// Both tests use the same levels with different minimum range widths.
+// All tests use the same fixture with different widths or level filters.
 //
-// Example with $32.9287 support and a 2.00% minimum width:
-//   $33.52 resistance -> 1.80% wide -> rejected despite the highest level score.
-//   $33.70 resistance -> 2.34% wide -> qualifies with a level score of 71.00.
-//   $34.00 resistance -> 3.25% wide -> wins with a level score of 75.00.
+// With a 2.00% minimum width, pairing $32.9287 support with $33.52
+// resistance gives a 1.80% range, which is too narrow. The $34.00
+// resistance forms a 3.25% range and wins among the qualifying pairs.
 //
-// Width is checked first. Among qualifying pairs, the range score is
-// the lower of its support and resistance scores.
+// Enabled level filters apply to both boundaries before pairing.
+// The range score is the sum of the support and resistance scores.
 
+use crate::{
+    market::timeframe::Timeframe,
+    toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels},
+};
+
+use super::super::range_selection::{
+    select_best_range, select_best_range_with_filters, PriceLevelFilters,
+};
 
 const TEST_SYMBOL: &str = "VVV";
 const SEPARATOR: &str = "====================================================";
@@ -62,6 +61,16 @@ const fn level(
     }
 }
 
+/// Wraps the shared fixture in a price-level snapshot.
+fn test_snapshot() -> PriceLevels {
+    PriceLevels {
+        symbol: TEST_SYMBOL.to_owned(),
+        timeframe: Timeframe::FIVE_MINUTES,
+        calculated_ts: 0,
+        levels: Vec::from(TEST_LEVELS),
+    }
+}
+
 /// Prints a section heading separated from the preceding output.
 fn print_heading(heading: &str) {
     println!("\n{SEPARATOR}\n{heading}\n{SEPARATOR}");
@@ -82,21 +91,30 @@ fn print_level(level: &PriceLevel) {
     );
 }
 
-/// Runs the selector and prints the grouped inputs and selected boundaries.
-fn print_range_selection(min_width_pct: f64) {
-    let snapshot = PriceLevels {
-        symbol: TEST_SYMBOL.to_owned(),
-        timeframe: Timeframe::FIVE_MINUTES,
-        calculated_ts: 0,
-        levels: Vec::from(TEST_LEVELS),
-    };
-
+/// Prints the grouped inputs and returns the chosen boundary prices.
+fn print_range_selection(
+    snapshot: &PriceLevels,
+    min_width_pct: f64,
+    filters: Option<PriceLevelFilters>,
+) -> Option<(f64, f64)> {
     println!();
     print_heading("RANGE SELECTION TEST");
     println!("Symbol: {}", snapshot.symbol);
     println!("Timeframe: {} seconds", snapshot.timeframe.as_secs());
     println!("Minimum range width: {min_width_pct:.2}%");
     println!("Input levels: {}", snapshot.levels.len());
+
+    if let Some(filters) = filters {
+        if let Some(strength) = filters.min_strength {
+            println!("Minimum level strength: {strength:.2}");
+        }
+        if let Some(relative_volume) = filters.min_relative_volume {
+            println!("Minimum level RVOL: {relative_volume:.2}×");
+        }
+        if let Some(touches) = filters.min_touches {
+            println!("Minimum level touches: {touches}");
+        }
+    }
 
     for (level_type, heading) in [
         (PriceLevelType::Support, "INPUT SUPPORT LEVELS"),
@@ -125,11 +143,16 @@ fn print_range_selection(min_width_pct: f64) {
 
     println!();
     println!();
-    
     print_heading("CHOSEN RANGE SELECTION RESULT");
-    let Some(selected) = select_best_range(&snapshot, min_width_pct) else {
+
+    let selected = match filters {
+        Some(filters) => select_best_range_with_filters(snapshot, min_width_pct, filters),
+        None => select_best_range(snapshot, min_width_pct),
+    };
+
+    let Some(selected) = selected else {
         println!("No qualifying range | minimum width={min_width_pct:.2}%");
-        return;
+        return None;
     };
 
     println!(
@@ -149,18 +172,38 @@ fn print_range_selection(min_width_pct: f64) {
     println!();
     println!();
 
+    Some((selected.support.price, selected.resistance.price))
 }
 
 /// Displays the best range that meets a 2% minimum width.
 // cargo test filters_by_width_before_ranking_by_strength_and_volume -- --nocapture
 #[test]
 fn filters_by_width_before_ranking_by_strength_and_volume() {
-    print_range_selection(2.0);
+    let _ = print_range_selection(&test_snapshot(), 2.0, None);
 }
 
 /// Displays the no-range outcome when every pair is narrower than 10%.
 // cargo test returns_none_when_all_pairs_are_too_narrow -- --nocapture
 #[test]
 fn returns_none_when_all_pairs_are_too_narrow() {
-    print_range_selection(10.0);
+    let _ = print_range_selection(&test_snapshot(), 10.0, None);
 }
+
+/// Displays range selection with the configured optional level filters.
+// cargo test applies_optional_level_filters_before_ranking -- --nocapture
+#[test]
+fn applies_optional_level_filters_before_ranking() {
+    let snapshot = test_snapshot();
+    let min_width_pct = 2.00;
+
+    let filters = PriceLevelFilters {
+        min_strength: Some(55.0),
+        min_relative_volume: Some(1.5),
+        min_touches: Some(3),
+    };
+
+    let _ = print_range_selection(&snapshot, min_width_pct, Some(filters));
+}
+
+
+
