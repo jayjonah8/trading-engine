@@ -145,6 +145,10 @@ impl ResearchV6BacktestStrategy {
             min_price_level_touches: None,
             range_refresh_interval_secs: 5 * 60, 
             range_expiry_secs: 30 * 60, // 30 minutes since the last qualifying refresh.
+            
+            // Range tracking state.
+            tracked_ranges: HashMap::new(),
+            next_range_refresh_at_ms: None,
         };
 
         me

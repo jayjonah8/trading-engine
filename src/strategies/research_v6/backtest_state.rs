@@ -20,6 +20,8 @@ use crate::{
     toolbox::price_levels::PriceLevelDetector,
 };
 
+use super::shared_logic::range_tracking::TrackedRange;
+
 pub struct ResearchV6BacktestStrategy {
     /// Enables backtest strategy event processing.
     pub enable_strategy: bool,
@@ -62,6 +64,7 @@ pub struct ResearchV6BacktestStrategy {
 
     /// Tracks per-symbol cooldowns for new trade entries.
     pub trade_cooldown_ms: TradeCooldown,
+
 
     // ============================================================
     // ASSET ELIGIBILITY SCAN STATE
@@ -106,12 +109,14 @@ pub struct ResearchV6BacktestStrategy {
     /// Symbols that passed the most recent scan.
     pub eligible_symbols: HashSet<String>,
 
+
     // ============================================================
     // PRICE LEVEL STATE
     // ============================================================
 
     /// Tracks detected support and resistance levels by symbol and timeframe.
     pub price_level_detector: PriceLevelDetector,
+
 
     // ============================================================
     // RANGE SELECTION AND REFRESH SETTINGS
@@ -134,4 +139,16 @@ pub struct ResearchV6BacktestStrategy {
 
     /// Maximum age of a tracked range since its last qualifying refresh.
     pub range_expiry_secs: u64,
+
+    
+    // ============================================================
+    // RANGE TRACKING STATE
+    // ============================================================
+
+    /// Most recently validated trading range for each tracked symbol.
+    pub tracked_ranges: HashMap<String, TrackedRange>,
+
+    /// Next scheduled range refresh boundary in event time.
+    /// `None` means the first refresh has yet to be scheduled.
+    pub next_range_refresh_at_ms: Option<i64>,
 }
