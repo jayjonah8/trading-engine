@@ -1,29 +1,30 @@
 use crate::{shared::print_log, strategies::Strategy};
 
 use super::super::{
+    shared_logic::{
+        range_selection::PriceLevelFilters,
+        range_tracking::{
+            expire_tracked_ranges, range_refresh_candidates, save_qualifying_range,
+            take_due_range_refresh,
+        },
+    },
     state::ResearchV6Strategy,
-    shared_logic::range_tracking::{range_refresh_candidates, take_due_range_refresh},
 };
-
 
 // ============================================================
 // RANGE REFRESH RUNNER
 // ============================================================
 //
 // Checks the range refresh schedule on one-minute candle closes.
-// A refresh runs at the configured interval once a candle closes
-// after the scheduled boundary.
+// At each due boundary, expire old ranges and evaluate eligible
+// symbols plus symbols with an unexpired tracked range.
 //
-// At each due boundary, collect symbols that are eligible for new
-// entries or have an unexpired tracked range. Each symbol appears
-// once, even if it belongs to both groups.
-//
-// Scheduling and candidate collection run independently of debug
-// mode. Debug logs show the boundary and its candidate symbols.
-
+// A fresh snapshot with a qualifying pair saves the selected range
+// and all detected levels. A failed refresh leaves the existing
+// range and expiry unchanged. Debug mode controls logging only.
 
 impl ResearchV6Strategy {
-    /// Checks the range refresh schedule and identifies this boundary's candidates.
+    /// Refreshes tracked ranges when a candle closes past the scheduled boundary.
     pub(in super::super) fn maybe_refresh_ranges(&mut self, candle_end_ms: i64) {
         let Some(refresh_at_ms) = take_due_range_refresh(
             &mut self.next_range_refresh_at_ms,
@@ -33,12 +34,23 @@ impl ResearchV6Strategy {
             return;
         };
 
-        let symbols = range_refresh_candidates(
+        // Expire old ranges before deciding which symbols to refresh.
+        expire_tracked_ranges(
+            &mut self.tracked_ranges,
+            self.range_expiry_secs,
+            refresh_at_ms,
+        );
+
+        // Own the candidate names so the loop can update the range map.
+        let symbols: Vec<String> = range_refresh_candidates(
             &self.eligible_symbols,
             &self.tracked_ranges,
             self.range_expiry_secs,
             refresh_at_ms,
-        );
+        )
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
 
         if self.debug_mode {
             print_log(
@@ -52,6 +64,45 @@ impl ResearchV6Strategy {
                     symbols.join(", "),
                 ),
             );
+        }
+
+        let timeframe = self.price_level_detector.timeframe();
+        let filters = PriceLevelFilters {
+            min_strength: self.min_price_level_strength,
+            min_relative_volume: self.min_price_level_relative_volume,
+            min_touches: self.min_price_level_touches,
+        };
+
+        for symbol in &symbols {
+            // Find the latest completed detector candle visible at this boundary.
+            let Some(source_candle_end_ms) = self
+                .candle_history
+                .get(symbol, timeframe)
+                .and_then(|bars| {
+                    bars.iter()
+                        .map(|bar| bar.end.timestamp_millis())
+                        .filter(|&end_ms| end_ms <= refresh_at_ms)
+                        .max()
+                })
+            else {
+                continue;
+            };
+
+            self.price_level_detector
+                .update(symbol, timeframe, refresh_at_ms, &self.candle_history);
+
+            // Save only when the snapshot is fresh and a pair qualifies.
+            if let Some(snapshot) = self.price_level_detector.get_levels(symbol, timeframe) {
+                save_qualifying_range(
+                    &mut self.tracked_ranges,
+                    symbol,
+                    snapshot,
+                    source_candle_end_ms,
+                    refresh_at_ms,
+                    self.min_range_width_pct,
+                    filters,
+                );
+            }
         }
     }
 }

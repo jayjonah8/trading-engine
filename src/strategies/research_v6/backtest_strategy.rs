@@ -25,6 +25,7 @@ use crate::{
 };
 
 use super::backtest_state::ResearchV6BacktestStrategy;
+use super::shared_logic::range_tracking::expire_tracked_ranges;
 
 // ============================================================
 // STRATEGY V6 BACKTEST DESCRIPTION
@@ -229,14 +230,22 @@ impl Strategy for ResearchV6BacktestStrategy {
                         self.maybe_scan_assets(close_timestamp_ms);
                         self.maybe_refresh_ranges(close_timestamp_ms);
                     }
+
+                    // Apply any due refresh first, then expire ranges at the current
+                    // one-minute candle close without waiting for the next scheduled refresh.
+                    expire_tracked_ranges(
+                        &mut self.tracked_ranges,
+                        self.range_expiry_secs,
+                        close_timestamp_ms,
+                    );
                 }
 
                 // Add this symbol to the candidate universe for future asset scans.
                 // The set keeps one entry per symbol across repeated candle events.
                 self.observed_symbols.insert(ev.symbol.clone());
 
-                // Store candle after the schedule checks so a later candle can't become
-                // part of an earlier scan or range refresh.
+                // Store the candle after processing pending boundaries so a later candle
+                // can't become part of an earlier asset scan or range refresh.
                 self.candle_history.push(bar);
 
                 if self.debug_mode {
