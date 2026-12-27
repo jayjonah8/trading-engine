@@ -1,25 +1,32 @@
-use std::collections::{HashMap, HashSet};
-use std::convert::TryFrom;
-
-use crate::toolbox::price_levels::{PriceLevel, PriceLevels};
-
-use super::range_selection::{select_best_range_with_filters, PriceLevelFilters};
-
-
 // ============================================================
 // RANGE TRACKING DESCRIPTION
 // ============================================================
 //
-// Defines the tracked range shared by live and backtest strategies.
-// Stores the selected support and resistance, range width and score,
-// and the full price-level snapshot from the last qualifying refresh.
+// Shared range tracking for live and backtest strategies.
+// Schedules refreshes from candle timestamps and collects eligible
+// symbols plus symbols with unexpired tracked ranges.
 //
-// The strategy uses the last validation timestamp to determine when
-// the range expires. Asset eligibility is tracked separately.
+// A fresh qualifying refresh saves the selected boundaries, width,
+// score, and full price-level snapshot. Failed refreshes leave the
+// existing range and its expiry intact.
+//
+// Expiry is measured from the last qualifying refresh. Debug logs
+// report when a range is added, refreshed, replaced, or expired.
 
+use std::{
+    collections::{HashMap, HashSet},
+    convert::TryFrom,
+};
+
+use crate::{
+    shared::print_log,
+    toolbox::price_levels::{PriceLevel, PriceLevels},
+};
+
+use super::range_selection::{select_best_range_with_filters, PriceLevelFilters};
 
 /// A symbol's selected trading range and the snapshot that produced it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct TrackedRange {
     /// Selected support boundary.
     pub support: PriceLevel,
@@ -36,13 +43,25 @@ pub struct TrackedRange {
     /// All detected levels from the last qualifying refresh.
     pub snapshot: PriceLevels,
 
-    /// Scheduled scan timestamp of the last qualifying range refresh.
+    /// Scheduled timestamp of the last qualifying range refresh.
     pub last_validated_at_ms: i64,
 
     /// Close timestamp of the latest detector candle used to validate this range.
     pub last_source_candle_end_ms: i64,
 }
 
+/// Describes how a qualifying save changed the tracked range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RangeUpdate {
+    /// The symbol had no tracked range.
+    Added,
+
+    /// The support and resistance prices stayed the same.
+    Refreshed,
+
+    /// The support price, resistance price, or both changed.
+    Replaced,
+}
 
 /// Returns the pending range refresh boundary once a later candle closes.
 /// Use intervals in whole minutes with the one-minute candle clock.
@@ -74,7 +93,6 @@ pub fn take_due_range_refresh(
     Some(refresh_at_ms)
 }
 
-
 /// Lists eligible symbols and symbols with unexpired tracked ranges.
 /// Each symbol appears once, in alphabetical order.
 pub fn range_refresh_candidates<'a>(
@@ -98,50 +116,71 @@ pub fn range_refresh_candidates<'a>(
     symbols
 }
 
-
-/// Removes ranges whose time since the last qualifying refresh reached expiry.
+/// Removes ranges that have reached expiry and logs each removal in debug mode.
 pub fn expire_tracked_ranges(
     tracked_ranges: &mut HashMap<String, TrackedRange>,
     range_expiry_secs: u64,
     as_of_ms: i64,
+    debug_mode: bool,
+    strategy_name: &str,
 ) {
     let expiry_ms = i128::from(range_expiry_secs) * 1_000;
 
-    tracked_ranges.retain(|_, range| {
+    tracked_ranges.retain(|symbol, range| {
         let age_ms = i128::from(as_of_ms) - i128::from(range.last_validated_at_ms);
-        age_ms < expiry_ms
+        let expired = age_ms >= expiry_ms;
+
+        if expired && debug_mode {
+            print_log(
+                debug_mode,
+                true,
+                format_args!(
+                    "[{} RANGE EXPIRED][{}] as_of_ms={}",
+                    strategy_name, symbol, as_of_ms,
+                ),
+            );
+        }
+
+        !expired
     });
 }
 
-
-/// Saves the selected pair and full snapshot when fresh data yields a valid range.
-pub fn save_qualifying_range(
-    tracked_ranges: &mut HashMap<String, TrackedRange>,
+/// Saves a fresh qualifying pair and its full snapshot.
+/// Returns the lifecycle event and a reference to the saved range.
+pub fn save_qualifying_range<'a>(
+    tracked_ranges: &'a mut HashMap<String, TrackedRange>,
     symbol: &str,
     snapshot: &PriceLevels,
     source_candle_end_ms: i64,
     refresh_at_ms: i64,
     min_range_width_pct: f64,
     filters: PriceLevelFilters,
-) {
-    // A cached snapshot or a repeated source candle cannot extend expiry.
+) -> Option<(RangeUpdate, &'a TrackedRange)> {
+    let previous = tracked_ranges.get(symbol);
+
+    // Cached snapshots and repeated source candles leave expiry unchanged.
     if snapshot.calculated_ts != refresh_at_ms
-        || tracked_ranges.get(symbol).is_some_and(|range| {
-            source_candle_end_ms <= range.last_source_candle_end_ms
-        })
+        || previous.is_some_and(|range| source_candle_end_ms <= range.last_source_candle_end_ms)
     {
-        return;
+        return None;
     }
 
-    let Some(selected) =
-        select_best_range_with_filters(snapshot, min_range_width_pct, filters)
-    else {
-        return;
+    let selected = select_best_range_with_filters(snapshot, min_range_width_pct, filters)?;
+
+    let update = match previous {
+        None => RangeUpdate::Added,
+        Some(range)
+            if range.support.price == selected.support.price
+                && range.resistance.price == selected.resistance.price =>
+        {
+            RangeUpdate::Refreshed
+        }
+        Some(_) => RangeUpdate::Replaced,
     };
 
-    tracked_ranges.insert(
-        symbol.to_owned(),
-        TrackedRange {
+    let saved = tracked_ranges
+        .entry(symbol.to_owned())
+        .insert_entry(TrackedRange {
             support: (*selected.support).clone(),
             resistance: (*selected.resistance).clone(),
             width_pct: selected.width_pct,
@@ -149,6 +188,45 @@ pub fn save_qualifying_range(
             snapshot: snapshot.clone(),
             last_validated_at_ms: refresh_at_ms,
             last_source_candle_end_ms: source_candle_end_ms,
-        },
+        });
+
+    Some((update, saved.into_mut()))
+}
+
+/// Logs a saved range with its selected prices and updated expiry timestamp.
+pub fn log_range_update(
+    debug_mode: bool,
+    strategy_name: &str,
+    symbol: &str,
+    update: RangeUpdate,
+    range: &TrackedRange,
+    range_expiry_secs: u64,
+) {
+    if !debug_mode {
+        return;
+    }
+
+    let label = match update {
+        RangeUpdate::Added => "ADDED",
+        RangeUpdate::Refreshed => "REFRESHED",
+        RangeUpdate::Replaced => "REPLACED",
+    };
+
+    let expires_at_ms =
+        i128::from(range.last_validated_at_ms) + i128::from(range_expiry_secs) * 1_000;
+
+    print_log(
+        debug_mode,
+        true,
+        format_args!(
+            "[{} RANGE {}][{}] as_of_ms={} | support=${:.8} | resistance=${:.8} | expires_at_ms={}",
+            strategy_name,
+            label,
+            symbol,
+            range.last_validated_at_ms,
+            range.support.price,
+            range.resistance.price,
+            expires_at_ms,
+        ),
     );
 }

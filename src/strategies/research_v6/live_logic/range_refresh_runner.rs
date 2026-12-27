@@ -1,14 +1,14 @@
 use crate::{shared::print_log, strategies::Strategy};
 
 use super::super::{
+    state::ResearchV6Strategy,
     shared_logic::{
         range_selection::PriceLevelFilters,
         range_tracking::{
-            expire_tracked_ranges, range_refresh_candidates, save_qualifying_range,
-            take_due_range_refresh,
+            expire_tracked_ranges, log_range_update, range_refresh_candidates,
+            save_qualifying_range, take_due_range_refresh,
         },
     },
-    state::ResearchV6Strategy,
 };
 
 // ============================================================
@@ -34,11 +34,15 @@ impl ResearchV6Strategy {
             return;
         };
 
+        let strategy_name = self.name();
+
         // Expire old ranges before deciding which symbols to refresh.
         expire_tracked_ranges(
             &mut self.tracked_ranges,
             self.range_expiry_secs,
             refresh_at_ms,
+            self.debug_mode,
+            strategy_name,
         );
 
         // Own the candidate names so the loop can update the range map.
@@ -58,7 +62,7 @@ impl ResearchV6Strategy {
                 true,
                 format_args!(
                     "[{} RANGE REFRESH] as_of_ms={} | candidates={} | symbols=[{}]",
-                    self.name(),
+                    strategy_name,
                     refresh_at_ms,
                     symbols.len(),
                     symbols.join(", "),
@@ -91,16 +95,27 @@ impl ResearchV6Strategy {
             self.price_level_detector
                 .update(symbol, timeframe, refresh_at_ms, &self.candle_history);
 
-            // Save only when the snapshot is fresh and a pair qualifies.
-            if let Some(snapshot) = self.price_level_detector.get_levels(symbol, timeframe) {
-                save_qualifying_range(
-                    &mut self.tracked_ranges,
+            let Some(snapshot) = self.price_level_detector.get_levels(symbol, timeframe) else {
+                continue;
+            };
+
+            // Save fresh qualifying ranges, then log the resulting lifecycle event.
+            if let Some((update, range)) = save_qualifying_range(
+                &mut self.tracked_ranges,
+                symbol,
+                snapshot,
+                source_candle_end_ms,
+                refresh_at_ms,
+                self.min_range_width_pct,
+                filters,
+            ) {
+                log_range_update(
+                    self.debug_mode,
+                    strategy_name,
                     symbol,
-                    snapshot,
-                    source_candle_end_ms,
-                    refresh_at_ms,
-                    self.min_range_width_pct,
-                    filters,
+                    update,
+                    range,
+                    self.range_expiry_secs,
                 );
             }
         }

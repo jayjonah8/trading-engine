@@ -233,10 +233,14 @@ impl Strategy for ResearchV6BacktestStrategy {
 
                     // Apply any due refresh first, then expire ranges at the current
                     // one-minute candle close without waiting for the next scheduled refresh.
+                    let strategy_name = self.name();
+
                     expire_tracked_ranges(
                         &mut self.tracked_ranges,
                         self.range_expiry_secs,
                         close_timestamp_ms,
+                        self.debug_mode,
+                        strategy_name,
                     );
                 }
 
