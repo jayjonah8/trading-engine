@@ -92,6 +92,7 @@ impl ResearchV6Strategy {
                         .max()
                 })
             else {
+                self.log_skipped_range_refresh(symbol, refresh_at_ms, "missing_source_candle");
                 continue;
             };
 
@@ -99,6 +100,7 @@ impl ResearchV6Strategy {
                 .update(symbol, timeframe, refresh_at_ms, &self.candle_history);
 
             let Some(snapshot) = self.price_level_detector.get_levels(symbol, timeframe) else {
+                self.log_skipped_range_refresh(symbol, refresh_at_ms, "missing_snapshot");
                 continue;
             };
 
@@ -120,7 +122,56 @@ impl ResearchV6Strategy {
                     range,
                     self.range_expiry_secs,
                 );
+            } else if self.debug_mode {
+                let repeated_candle = self.tracked_ranges.get(symbol).is_some_and(|range| {
+                    source_candle_end_ms <= range.last_source_candle_end_ms
+                });
+
+                let reason = if repeated_candle {
+                    "repeated_candle"
+                } else if snapshot.calculated_ts != refresh_at_ms {
+                    "stale_snapshot"
+                } else {
+                    "no_qualifying_pair"
+                };
+
+                self.log_skipped_range_refresh(symbol, refresh_at_ms, reason);
             }
         }
     }
+
+    
+    /// Logs the boundaries and expiry retained after a skipped refresh.
+    fn log_skipped_range_refresh(&self, symbol: &str, as_of_ms: i64, reason: &str) {
+        if !self.debug_mode {
+            return;
+        }
+
+        let Some(range) = self.tracked_ranges.get(symbol) else {
+            return;
+        };
+
+        let expires_at_ms =
+            i128::from(range.last_validated_at_ms) + i128::from(self.range_expiry_secs) * 1_000;
+
+        print_log(
+            self.debug_mode,
+            true,
+            format_args!(
+                "[{} RANGE REFRESH SKIPPED][{}] as_of_ms={} | reason={} | \
+                 support=${:.8} | resistance=${:.8} | expires_at_ms={}",
+                self.name(),
+                symbol,
+                as_of_ms,
+                reason,
+                range.support.price,
+                range.resistance.price,
+                expires_at_ms,
+            ),
+        );
+    }
 }
+
+
+
+
