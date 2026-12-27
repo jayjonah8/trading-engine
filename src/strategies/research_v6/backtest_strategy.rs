@@ -58,14 +58,8 @@ use super::shared_logic::range_tracking::expire_tracked_ranges;
 /*
 
 TODOS:  
-
-    - Use your range selection code to start tracking ranges per symbol.
-    - Add Optional min_price_level_strength, min_price_level_volume, min_price_level_touches to state. 
-      Consider only saving the selection range for an asset if the above settings are checked first.  
-
-    - Start creating the lifecycle for the tracking of the eligible ranges for assets.
-        - How long should they last (30min, 1hr ??)
-        - How or should they be updated per assets and at what interval.
+    
+    - Create you notes / planned steps for how to implement you trade entry logic.
 
 
     - Create the risk logic for entering into a trade.
