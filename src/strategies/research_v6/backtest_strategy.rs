@@ -144,17 +144,8 @@ impl ResearchV6BacktestStrategy {
             min_price_level_strength: None,
             min_price_level_relative_volume: None,
             min_price_level_touches: None,
-            // range_refresh_interval_secs: 5 * 60, // 5 minutes
-            // range_expiry_secs: 30 * 60,          // 30 minutes since the last qualifying refresh.
-
-            // Test 1 — Repeated candles leave the saved range and expiry unchanged.
-            // Keep the price-level detector on five-minute candles.
-            // range_refresh_interval_secs: 60, // Check every minute.
-            // range_expiry_secs: 30 * 60,       // 30 minutes.
-
-            // Test 2 — Ranges expire between scheduled refreshes.
-            range_refresh_interval_secs: 10 * 60, // Refresh every 10 minutes.
-            range_expiry_secs: 7 * 60,             // Expire after 7 minutes.
+            range_refresh_interval_secs: 5 * 60, // 5 minutes
+            range_expiry_secs: 30 * 60,          // 30 minutes since the last qualifying refresh.
 
             // Range tracking state.
             tracked_ranges: HashMap::new(),
