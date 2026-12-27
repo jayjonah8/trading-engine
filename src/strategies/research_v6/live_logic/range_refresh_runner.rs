@@ -16,12 +16,15 @@ use super::super::{
 // ============================================================
 //
 // Checks the range refresh schedule on one-minute candle closes.
-// At each due boundary, expire old ranges and evaluate eligible
-// symbols plus symbols with an unexpired tracked range.
+// At each scheduled refresh, remove expired ranges, then evaluate:
+// - Currently eligible symbols, including those without a range.
+// - Symbols with an unexpired tracked range, even if they are no
+//   longer in `eligible_symbols`.
 //
+// Evaluate each symbol once, even if it belongs to both groups.
 // A fresh snapshot with a qualifying pair saves the selected range
-// and all detected levels. A failed refresh leaves the existing
-// range and expiry unchanged. Debug mode controls logging only.
+// and all detected levels, and resets expiry. A failed refresh leaves
+// the existing range and expiry unchanged. Debug mode controls logging only.
 
 impl ResearchV6Strategy {
     /// Refreshes tracked ranges when a candle closes past the scheduled boundary.
