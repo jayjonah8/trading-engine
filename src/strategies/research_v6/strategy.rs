@@ -88,6 +88,7 @@ impl ResearchV6Strategy {
             min_24h_move_pct: None,
             max_24h_move_pct: None,
             min_range_width_pct: 1.0,
+            max_range_width_pct: None, 
 
             // Asset eligibility scan state.
             asset_scan_interval_secs: 5 * 60,

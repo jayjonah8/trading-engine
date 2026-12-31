@@ -8,6 +8,7 @@
 // With a 2.00% minimum width, pairing $32.9287 support with $33.52
 // resistance gives a 1.80% range, which is too narrow. The $34.00
 // resistance forms a 3.25% range and wins among the qualifying pairs.
+// An optional maximum width can also exclude the uncapped winner.
 //
 // Enabled level filters apply to both boundaries before pairing.
 // The range score is the sum of the support and resistance scores.
@@ -95,6 +96,7 @@ fn print_level(level: &PriceLevel) {
 fn print_range_selection(
     snapshot: &PriceLevels,
     min_width_pct: f64,
+    max_range_width_pct: Option<f64>,
     filters: Option<PriceLevelFilters>,
 ) -> Option<(f64, f64)> {
     println!();
@@ -102,6 +104,9 @@ fn print_range_selection(
     println!("Symbol: {}", snapshot.symbol);
     println!("Timeframe: {} seconds", snapshot.timeframe.as_secs());
     println!("Minimum range width: {min_width_pct:.2}%");
+    if let Some(max_width_pct) = max_range_width_pct {
+        println!("Maximum range width: {max_width_pct:.2}%");
+    }
     println!("Input levels: {}", snapshot.levels.len());
 
     if let Some(filters) = filters {
@@ -145,13 +150,25 @@ fn print_range_selection(
     println!();
     print_heading("CHOSEN RANGE SELECTION RESULT");
 
-    let selected = match filters {
-        Some(filters) => select_best_range_with_filters(snapshot, min_width_pct, filters),
-        None => select_best_range(snapshot, min_width_pct),
+    let selected = match (max_range_width_pct, filters) {
+        (None, None) => select_best_range(snapshot, min_width_pct),
+        (maximum, filters) => select_best_range_with_filters(
+            snapshot,
+            min_width_pct,
+            maximum,
+            filters.unwrap_or_default(),
+        ),
     };
 
     let Some(selected) = selected else {
-        println!("No qualifying range | minimum width={min_width_pct:.2}%");
+        if let Some(max_width_pct) = max_range_width_pct {
+            println!(
+                "No qualifying range | minimum width={min_width_pct:.2}% | \
+                 maximum width={max_width_pct:.2}%"
+            );
+        } else {
+            println!("No qualifying range | minimum width={min_width_pct:.2}%");
+        }
         return None;
     };
 
@@ -179,14 +196,14 @@ fn print_range_selection(
 // cargo test filters_by_width_before_ranking_by_strength_and_volume -- --nocapture
 #[test]
 fn filters_by_width_before_ranking_by_strength_and_volume() {
-    let _ = print_range_selection(&test_snapshot(), 2.0, None);
+    let _ = print_range_selection(&test_snapshot(), 2.0, None, None);
 }
 
 /// Displays the no-range outcome when every pair is narrower than 10%.
 // cargo test returns_none_when_all_pairs_are_too_narrow -- --nocapture
 #[test]
 fn returns_none_when_all_pairs_are_too_narrow() {
-    let _ = print_range_selection(&test_snapshot(), 10.0, None);
+    let _ = print_range_selection(&test_snapshot(), 10.0, None, None);
 }
 
 /// Displays range selection with the configured optional level filters.
@@ -202,7 +219,18 @@ fn applies_optional_level_filters_before_ranking() {
         min_touches: Some(3),
     };
 
-    let _ = print_range_selection(&snapshot, min_width_pct, Some(filters));
+    let _ = print_range_selection(&snapshot, min_width_pct, None, Some(filters));
+}
+
+/// Displays range selection with the configured minimum and maximum widths.
+// cargo test applies_max_range_width_before_ranking -- --nocapture
+#[test]
+fn applies_max_range_width_before_ranking() {
+    let snapshot = test_snapshot();
+    let min_width_pct = 2.0;
+    let max_width_pct = 3.5;
+
+    let _ = print_range_selection(&snapshot, min_width_pct, Some(max_width_pct), None);
 }
 
 

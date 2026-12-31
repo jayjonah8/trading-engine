@@ -8,15 +8,15 @@ use crate::toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels};
 //
 // Selects one support/resistance range from a price-level snapshot.
 // Each boundary must meet the enabled minimums for strength,
-// relative volume, and touches. The pair must then meet the
-// minimum range width.
+// relative volume, and touches. The pair must then meet the minimum
+// range width and stay within the maximum width if one is configured.
 //
 // Each level scores raw strength plus weighted relative volume.
 // The range score is the sum of both boundary scores. If scores
-// tie, the wider range wins.
+// tie, the wider qualifying range wins.
 //
 // The full snapshot remains available for range tracking.
-// Current price is evaluated separately at trade entry.
+// Current price is evaluated separately by the strategy at trade entry.
 
 // ============================================================
 // ORDER OF EVENTS
@@ -25,16 +25,12 @@ use crate::toolbox::price_levels::{PriceLevel, PriceLevelType, PriceLevels};
 // 1. Filter individual levels by the enabled minimums for strength,
 //    relative volume, and touches.
 // 2. Form support/resistance pairs from the remaining levels.
-// 3. Discard pairs that fall below the minimum range width.
+// 3. Discard pairs below the minimum width or above the optional
+//    maximum width. A pair exactly at either limit qualifies.
 // 4. Score each qualifying pair by adding its two boundary scores.
 //    Each boundary scores raw strength + 5 × relative volume.
 // 5. Return the highest-scoring pair. If scores tie, pick the wider
 //    range. Return None if no pair qualifies.
-//
-// The full price-level snapshot remains available for range tracking.
-// The strategy checks current price separately at trade entry.
-
-
 
 // Each extra 1.0× of relative volume adds five strength points.
 const RVOL_STRENGTH_POINTS_PER_X: f64 = 5.0;
@@ -80,19 +76,31 @@ pub fn select_best_range(
     snapshot: &PriceLevels,
     min_range_width_pct: f64,
 ) -> Option<SelectedRange<'_>> {
-    select_best_range_with_filters(snapshot, min_range_width_pct, PriceLevelFilters::default())
+    select_best_range_with_filters(
+        snapshot,
+        min_range_width_pct,
+        None,
+        PriceLevelFilters::default(),
+    )
 }
 
-/// Returns the highest-scoring pair that meets the level and width minimums.
+/// Returns the highest-scoring pair that meets the level filters and width limits.
 ///
 /// Width is measured between representative prices as a percentage of support.
+/// Both width limits are inclusive. `None` leaves the maximum uncapped.
 /// A combined support/resistance level can serve on either side of a pair.
 pub fn select_best_range_with_filters(
     snapshot: &PriceLevels,
     min_range_width_pct: f64,
+    max_range_width_pct: Option<f64>,
     filters: PriceLevelFilters,
 ) -> Option<SelectedRange<'_>> {
-    if !min_range_width_pct.is_finite() || min_range_width_pct < 0.0 {
+    if !min_range_width_pct.is_finite()
+        || min_range_width_pct < 0.0
+        || max_range_width_pct.is_some_and(|maximum| {
+            !maximum.is_finite() || maximum < min_range_width_pct
+        })
+    {
         return None;
     }
 
@@ -126,8 +134,12 @@ pub fn select_best_range_with_filters(
                 continue;
             }
 
+            // Apply the width limits before ranking the pair.
             let width_pct = (resistance.price - support.price) / support.price * 100.0;
-            if !width_pct.is_finite() || width_pct < min_range_width_pct {
+            if !width_pct.is_finite()
+                || width_pct < min_range_width_pct
+                || max_range_width_pct.is_some_and(|maximum| width_pct > maximum)
+            {
                 continue;
             }
 
@@ -169,7 +181,6 @@ fn level_score(level: &PriceLevel) -> Option<f64> {
     let score = level.strength + level.relative_volume * RVOL_STRENGTH_POINTS_PER_X;
     score.is_finite().then_some(score)
 }
-
 
 
 

@@ -54,6 +54,10 @@ pub struct ResearchV6Strategy {
     /// Minimum trading range width in percent (1.0 means 1%).
     pub min_range_width_pct: f64,
 
+    /// Maximum trading range width in percent (5.0 means 5%).
+    /// `None` leaves the maximum uncapped.
+    pub max_range_width_pct: Option<f64>,
+
     /// Sends strategy events to the engine.
     pub tx_engine: UnboundedSender<EngineEvent>,
 
@@ -153,7 +157,7 @@ pub struct ResearchV6Strategy {
     /// `None` means the first refresh has yet to be scheduled.
     pub next_range_refresh_at_ms: Option<i64>,
 
-    
+
     // ============================================================
     // TRADE ENTRY EVALUATION SETTINGS
     // ============================================================

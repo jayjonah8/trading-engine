@@ -23,8 +23,10 @@ use super::super::{
 //
 // Evaluate each symbol once, even if it belongs to both groups.
 // A fresh snapshot with a qualifying pair saves the selected range
-// and all detected levels, and resets expiry. A failed refresh leaves
-// the existing range and expiry unchanged. Debug mode controls logging only.
+// and all detected levels, and resets expiry. The pair must meet the
+// minimum width and the optional maximum width.
+// A failed refresh leaves the existing range and expiry unchanged.
+// Debug mode controls logging only.
 
 impl ResearchV6BacktestStrategy {
     /// Refreshes tracked ranges when a candle closes past the scheduled boundary.
@@ -112,6 +114,7 @@ impl ResearchV6BacktestStrategy {
                 source_candle_end_ms,
                 refresh_at_ms,
                 self.min_range_width_pct,
+                self.max_range_width_pct,
                 filters,
             ) {
                 log_range_update(
@@ -140,7 +143,6 @@ impl ResearchV6BacktestStrategy {
         }
     }
 
-    
     /// Logs the boundaries and expiry retained after a skipped refresh.
     fn log_skipped_range_refresh(&self, symbol: &str, as_of_ms: i64, reason: &str) {
         if !self.debug_mode {
@@ -171,5 +173,6 @@ impl ResearchV6BacktestStrategy {
         );
     }
 }
+
 
 

@@ -60,9 +60,6 @@ use super::shared_logic::range_tracking::expire_tracked_ranges;
 
 TODOS:  
     
-    - Create you notes / planned steps for how to implement you trade entry logic.
-
-
     - Create the risk logic for entering into a trade.
         - Risk reward ratio
         - Stop loss
@@ -70,9 +67,18 @@ TODOS:
         - Trade duration
         - Create the trailing stop lose to properly propect capital. 
 
-    - Make sure the current price is inside the range or slight outside since it still my be and good mean reversion trade.
+    - Add Trade Gate Guards
+        - trade cooldown check (time since last trade)
+        - Add mode in state where an asset needs to still be in the eligible symbols array to be traded. You can turn this on or off.
+          All assets with tracked ranges will always be examined for trade entries, this just give another mode to test assets with more recent rvol activity. 
 
     - Estimate trade duration from half of the mean-reversion round trip.
+        - Consider adding this to the price levels tool box so you can see the time (secs or ms what every is best with timestamps) difference or time stamp
+          between on a price level. Maybe you can get the time of where the price level touches are, so when you have to price levels in a range you can compart the time difference
+          etc. Figure out our to handle it if there are more than one edge thats touched on a price level and or range. Then you can estimate trade duranctions and add an optional multiplier
+          so you can make the trade duraction 1.5x longer than the recommended for example to let trade be able to breath without runner tooo long. 
+
+    - Make sure the current price is inside the range or slight outside since it still my be and good mean reversion trade.
 
     - Add a helper to get the widest possible range  which I can use for high ATR assets.
 
@@ -110,6 +116,7 @@ impl ResearchV6BacktestStrategy {
             min_24h_move_pct: None,
             max_24h_move_pct: None,
             min_range_width_pct: 1.0,
+            max_range_width_pct: None, 
 
             // Asset eligibility scan state.
             asset_scan_interval_secs: 5 * 60,

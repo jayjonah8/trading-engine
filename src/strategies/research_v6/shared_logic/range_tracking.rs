@@ -7,8 +7,9 @@
 // symbols plus symbols with unexpired tracked ranges.
 //
 // A fresh qualifying refresh saves the selected boundaries, width,
-// score, and full price-level snapshot. Failed refreshes leave the
-// existing range and its expiry intact.
+// score, and full price-level snapshot. The pair must satisfy the
+// enabled level filters, minimum width, and optional maximum width.
+// Failed refreshes leave the existing range and its expiry intact.
 //
 // Expiry is measured from the last qualifying refresh. Debug logs
 // report when a range is added, refreshed, replaced, or expired.
@@ -154,6 +155,7 @@ pub fn save_qualifying_range<'a>(
     source_candle_end_ms: i64,
     refresh_at_ms: i64,
     min_range_width_pct: f64,
+    max_range_width_pct: Option<f64>,
     filters: PriceLevelFilters,
 ) -> Option<(RangeUpdate, &'a TrackedRange)> {
     let previous = tracked_ranges.get(symbol);
@@ -165,7 +167,12 @@ pub fn save_qualifying_range<'a>(
         return None;
     }
 
-    let selected = select_best_range_with_filters(snapshot, min_range_width_pct, filters)?;
+    let selected = select_best_range_with_filters(
+        snapshot,
+        min_range_width_pct,
+        max_range_width_pct,
+        filters,
+    )?;
 
     let update = match previous {
         None => RangeUpdate::Added,
@@ -230,3 +237,6 @@ pub fn log_range_update(
         ),
     );
 }
+
+
+
