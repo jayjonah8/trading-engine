@@ -25,6 +25,7 @@ use crate::{
 };
 
 use super::state::ResearchV6Strategy;
+use super::shared_logic::entry_mode::TradeEntryMode;
 use super::shared_logic::range_tracking::expire_tracked_ranges;
 
 // ============================================================
@@ -122,6 +123,11 @@ impl ResearchV6Strategy {
             // Range tracking state.
             tracked_ranges: HashMap::new(),
             next_range_refresh_at_ms: None,
+
+            // Trade entry evaluation settings.
+            trade_entry_mode: TradeEntryMode::Candle,
+            trade_entry_candle_timeframe: Timeframe::FIVE_MINUTES,
+            tick_entry_check_cooldown: TradeCooldown::new(1_000), // 1 second per symbol.
         };
 
         me

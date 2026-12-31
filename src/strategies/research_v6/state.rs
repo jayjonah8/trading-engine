@@ -21,6 +21,7 @@ use crate::{
 };
 
 use super::shared_logic::range_tracking::TrackedRange;
+use super::shared_logic::entry_mode::TradeEntryMode;
 
 pub struct ResearchV6Strategy {
     /// Enables live strategy event processing.
@@ -151,4 +152,19 @@ pub struct ResearchV6Strategy {
     /// Next scheduled range refresh boundary in event time.
     /// `None` means the first refresh has yet to be scheduled.
     pub next_range_refresh_at_ms: Option<i64>,
+
+    
+    // ============================================================
+    // TRADE ENTRY EVALUATION SETTINGS
+    // ============================================================
+
+    /// Chooses whether trade ticks or completed candles trigger entry checks.
+    pub trade_entry_mode: TradeEntryMode,
+
+    /// Candle timeframe that triggers entry checks in candle mode.
+    pub trade_entry_candle_timeframe: Timeframe,
+
+    /// Per-symbol interval between entry checks in tick mode.
+    /// Records the last evaluation, including checks that find no setup.
+    pub tick_entry_check_cooldown: TradeCooldown,
 }
